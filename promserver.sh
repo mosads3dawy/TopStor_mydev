@@ -35,7 +35,7 @@ docker rm -f promgraf
 	# QSD5.366 (QC 2979): an image whose /promgraf/grafana.ini serves plain http never answered the https probe, so every promserver.sh
 	# run (leader checksyncs after an evacuation) waited 2 x 180 s; either scheme counts as healthy
 	waitgrafana() { for i in $(seq 1 90); do { curl -skf -o /dev/null https://$leaderip:4000/api/health || curl -sf -o /dev/null http://$leaderip:4000/api/health; } && return 0; sleep 2; done; return 1; }
- 	docker run --rm -d -p $leaderip:4000:3000 -v /promgraf/grafana.ini:/etc/grafana/grafana.ini -v /promgraf:/var/lib/grafana -v /promgraf/hosts:/etc/hosts -v /TopStor/grafana/TopStor.crt:/etc/grafana/TopStor.crt -v /TopStor/grafana/TopStor.key:/etc/grafana/TopStor.key --name promgraf grafana/grafana
+ 	docker run --rm -d -p $leaderip:4000:3000 -e GF_SERVER_PROTOCOL=https -e GF_SERVER_CERT_FILE=/etc/grafana/TopStor.crt -e GF_SERVER_CERT_KEY=/etc/grafana/TopStor.key -v /promgraf/grafana.ini:/etc/grafana/grafana.ini -v /promgraf:/var/lib/grafana -v /promgraf/hosts:/etc/hosts -v /TopStor/grafana/TopStor.crt:/etc/grafana/TopStor.crt -v /TopStor/grafana/TopStor.key:/etc/grafana/TopStor.key --name promgraf grafana/grafana
 	phash=`/TopStor/etcdget.py $leaderip usershash/admin`
 	plhash=`/TopStor/decthis.sh admin $phash | awk -F'_result' '{print $2}'`
 	# QSD5.349: no debug copy of admin's clear password on disk ('echo plhash=... > /root/plhashtmp' wrote one on every
