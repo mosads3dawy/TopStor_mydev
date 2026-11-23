@@ -1369,6 +1369,19 @@ def dgsaddtopool(data):
  if not dgsinfo['newraid'].get(data['redundancy']):
   # QSD5.358: no such layout can be built from the free disks (was a KeyError: 'missing parameter: <redundancy>')
   return jsonify({'response': 'error', 'message': 'no '+str(data['redundancy'])+' layout can be built from the free disks'}), 400
+ # QSD5.359: an unknown pool is a clear 400 (was a KeyError on allinfo['pools'] further down)
+ if data['pool'] not in allinfo['pools']:
+  return jsonify({'response': 'error', 'message': 'pool '+str(data['pool'])+' not found'}), 400
+ # QSD5.359: a group without redundancy (single, volset) is refused on a mirror/raidz pool, the same rule as the UI
+ # (PoolCard isRaid hides these rows): one failed disk of that group would lose the whole pool. 'single' used to crash
+ # into 'internal error' (QC 639 QX-040 step 4, verdict-6164, fix29). Raid names: mirror-0_<pool>, raidz1-0_<pool>, stripe-0_<pool>
+ poollayouts = sorted(set(r.split('_')[0].split('-')[0] for r in allinfo['pools'][data['pool']].get('raids', [])))
+ poollayouts = [l for l in poollayouts if l.startswith(('mirror', 'raidz', 'stripe'))]
+ redlayouts = [l for l in poollayouts if l.startswith(('mirror', 'raidz'))]
+ if redlayouts and data['redundancy'] in ('single', 'volset'):
+  same = {'mirror': 'mirror', 'raidz1': 'raid5', 'raidz2': 'raid6', 'raidz3': 'raid6plus'}.get(redlayouts[0], 'mirror')
+  lost = 'that disk' if data['redundancy'] == 'single' else 'one of its disks'
+  return jsonify({'response': 'error', 'message': 'pool '+str(data['pool'])+' is redundant ('+'+'.join(poollayouts)+'); a '+data['redundancy']+' group has no redundancy and would make the whole pool lose data when '+lost+' fails -- add a '+same+' group instead (accepted for a redundant pool: mirror, raid5, raid6, raid6plus, raid10, raid50, raid60)'}), 400
  if data['useable'] not in dgsinfo['newraid'][data['redundancy']]:
   keys = list(dgsinfo['newraid'][data['redundancy']].keys())
   keys.append(float(data['useable']))
@@ -1426,6 +1439,9 @@ def dgsaddtopool(data):
   datastr = 'addraid60w'+str(raidwidthof('raid60',selecteddisks,allinfo['disks']))+' '+data['user']+' '+data['owner']+" "+diskstring+data['pool']
  elif 'raid6' in data['redundancy']:
   datastr = 'addparity2 '+data['user']+' '+data['owner']+" "+diskstring+data['pool']
+ else:
+  # QSD5.359: DGsetPool has no add handler for this layout (e.g. single): a clear 400, not UnboundLocalError -> 'internal error'
+  return jsonify({'response': 'error', 'message': 'adding a '+str(data['redundancy'])+' group to a pool is not supported'}), 400
  cmndstring = '/TopStor/DGsetPool '+leaderip+' '+datastr
  postchange(cmndstring,data['owner'])
 # z= cmndstring.split(' ')
