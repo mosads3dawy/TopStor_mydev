@@ -48,6 +48,8 @@ then
  rm -rf /$DG/smb.$name
  #/pace/VolumeCheck.py $leaderip $myhost 
 
+ # QSD5.361: a quota with a unit (e.g. 2G) given to volumes/config was accepted and ignored: apply it (a bare number is the stored record value, left alone)
+ if echo "$quota" | grep -qE '^[0-9]+(\.[0-9]+)?[KMGT]$'; then /sbin/zfs set quota=$quota $DG/$name || echo "`date +%T` zfs set quota=$quota $DG/$name failed" >> /root/volchangequota; fi
  echo s$writev | grep DOMAIN
  if [ $? -eq 0 ];
  then

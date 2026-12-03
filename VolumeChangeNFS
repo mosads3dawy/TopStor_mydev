@@ -40,6 +40,8 @@ then
  /sbin/zfs set ip:addr=$ipaddr $DG/$name
  /sbin/zfs set ip:subnet=$ipsubnet $DG/$name
  /sbin/zfs set status:mount=$active $DG/$name
+ # QSD5.361: a quota with a unit (e.g. 2G) given to volumes/config was accepted and ignored: apply it (a bare number is the stored record value, left alone)
+ if echo "$quota" | grep -qE '^[0-9]+(\.[0-9]+)?[KMGT]$'; then /sbin/zfs set quota=$quota $DG/$name || echo "`date +%T` zfs set quota=$quota $DG/$name failed" >> /root/volchangequota; fi
  docker rm -f NFS-$oldipaddr
  # QSD5.351: a changed address left the old one on cmynode (and answering) until the next reboot: take it off this node
  # (nfsremove.sh does the same on delete) and drop the old address' export files
