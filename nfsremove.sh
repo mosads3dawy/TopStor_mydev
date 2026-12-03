@@ -11,6 +11,10 @@ vtype=`echo $@ | awk '{print $6}'`
 echo $@ > /root/`basename "$0"`
 
 docker exec etcdclient /TopStor/logqueue.py `basename "$0"` running $userreq
+# QSD5.364: take the exports file away FIRST. VolumeCheck.py nfs() writes the etcd record back from the exports file when the
+# record is missing; with the record deleted before the file, a pass in between resurrected the record and nfsnew.sh put the
+# address on cmynode again after the volume was gone (test 646 step 6).
+rm -rf /$pool/exports.${vol}
 /TopStor/etcddel.py $leaderip vol $vol
 /TopStor/etcddel.py $leaderip replivol $vol
 /TopStor/etcddel.py $leaderip size $vol 
@@ -22,7 +26,6 @@ docker exec etcdclient /TopStor/logqueue.py `basename "$0"` running $userreq
 /TopStor/crondelete $vol $pool    # r9 (validator r8 R2): pool-anchored
 rm -rf /TopStordata/exports.${volip}.new
 rm -rf /TopStor/exports.${vol}
-rm -rf /$pool/exports.${vol}
 echo vol = $vol
 resname=$vtype'-'$volip
 docker  rm -f $resname 
