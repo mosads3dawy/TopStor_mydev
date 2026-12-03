@@ -36,7 +36,7 @@ then
    echo $writev | grep -w nogroup
    if [ $? -ne 0 ];
    then
-    for grp in $writev ;do  setfacl -m g:$grp:rwx /$pool/$name; done
+    for grp in $writev ;do  setfacl -m g:$grp:rwx /$pool/$name; setfacl -d -m g:$grp:r-x /$pool/$name; done
    fi
   done
  fi
@@ -55,7 +55,7 @@ then
   echo $writev | grep -w nogroup
   if [ $? -ne 0 ];
   then
-   for grp in $writev; do setfacl -m g:$grp:rwx /$pool/$name; done
+   for grp in $writev; do setfacl -m g:$grp:rwx /$pool/$name; setfacl -d -m g:$grp:r-x /$pool/$name; done
   fi
   /pace/etcdput.py $leaderip volumes/CIFS/$myhost/$pool/$name $volsvalue
   if [ $volhost != $myhost ];
