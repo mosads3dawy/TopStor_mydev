@@ -52,7 +52,7 @@ def do(leaderip,myhost, *args):
     put(leaderip, 'sync/evacuatehost/syncfn_setall_'+args[-2]+'_'+args[-1]+'/request', 'evacuatehost_'+str(stamp))
         
     
- #logmsg.sendlog('Evacuaesu01','info',args[-1],args[-2])
+  # QSD5.366: Evacuaesu01 is logged once by the leader in pace/Evacuatelocal.py setall (after the cleanup), not here
 
 if __name__=='__main__':
  do(*sys.argv[1:])
