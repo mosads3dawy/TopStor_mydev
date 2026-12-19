@@ -41,11 +41,16 @@ then
  oldipaddr=`zfs get -H ip:addr $DG/$name | awk '{print $3}'`
  oldipsubnet=`zfs get -H ip:subnet $DG/$name | awk '{print $3}'`
  halfdocname=`zfs get -H prot:kind $DG/$name | awk '{print $3}'`
- /TopStor/VolumeDockerChange.py $oldipaddr $oldipsubnet $halfdocname $DG/$name
  props=`/TopStor/etcdget.py $leaderip volumes/$halfdocname/$myhost/$DG/$name`
+ # QSD5.367 (test 2995 QX-411 step 1): the volume leaves VolumeCheck's sight BEFORE its container is removed. The share file
+ # and the etcd record used to be removed after VolumeDockerChange (up to ~40 s later): a VolumeCheck pass in that gap saw an
+ # active share on the old address without a container, started CIFS-<old ip> again and nothing removed it afterwards.
+ # VolumeCheck acts only while /<pool>/smb.<name> still says what the pass read (current()), so with the file gone first
+ # no new pass starts the old address; a pass that was already past that check is cleaned up at the end of this script.
+ rm -rf /$DG/smb.$name
  ETCDCTL_API=3 /pace/etcddel.py $leaderip volumes $name
  ETCDCTL_API=3 /pace/etcddel.py $leaderip sync $name
- rm -rf /$DG/smb.$name
+ /TopStor/VolumeDockerChange.py $oldipaddr $oldipsubnet $halfdocname $DG/$name
  #/pace/VolumeCheck.py $leaderip $myhost 
 
  # QSD5.361: a quota with a unit (e.g. 2G) given to volumes/config was accepted and ignored: apply it (a bare number is the stored record value, left alone)
@@ -162,6 +167,19 @@ then
  #else 
  #  /TopStor/cifs.py $leader $leaderip $myhost $myhostip $etcd $DG $name $ipaddr $ipsubnet CIFS
  #fi
+ # QSD5.367: a VolumeCheck pass that read the old line before it was removed may still start CIFS-<old ip> (cifs.py holds the
+ # per-address lock while it does). Wait for that lock, then remove the old container and address again when no volume of
+ # this node uses the old address any more. Nothing is touched when the old container is not there.
+ if [ -n "$oldipaddr" ] && [ "$oldipaddr" != "$ipaddr" ]; then
+  (
+   flock -w 300 9
+   oldcont=$halfdocname-$oldipaddr
+   if [ -n "`docker ps -a -q -f name=^$oldcont\$ 2>/dev/null`" ] && [ -z "`/sbin/zfs get -H -o name,value -t filesystem,volume ip:addr 2>/dev/null | awk -v ip=$oldipaddr '$2==ip {print $1}'`" ]; then
+    echo "`date +%T` $name: $oldcont came back after the address change, removed" >> /root/volchangeoldcont
+    /TopStor/VolumeDockerChange.py $oldipaddr $oldipsubnet $halfdocname $DG/$name
+   fi
+  ) 9>>/TopStordata/cifs.$oldipaddr.lock
+ fi
  /pace/putzpool.py $leaderip 
  docker exec etcdclient /TopStor/logmsg.py VolCsu01 info $userreq $name
  echo ready ;
