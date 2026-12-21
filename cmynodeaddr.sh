@@ -1,6 +1,7 @@
 #!/bin/sh
 # cmynodeaddr.sh add <ip> <prefix>
 # QSD5.352 (QC 698): put a volume address on the cmynode connection and make sure it is really there.
+# QSD5.368: the change is applied with cmynodeapply.sh (no link bounce), not with 'nmcli conn up'.
 # 'nmcli conn mod' reads the whole connection, changes it and writes it back.  After a take-over VolumeCheck starts the
 # NFS, CIFS, home and iSCSI volumes in parallel, so iscsi.sh, cifs.sh and nfs.sh changed cmynode at the same time and one
 # write could drop the address another one had just added: the LUN address 10.11.11.163 stayed off the new owner for
@@ -32,10 +33,13 @@ add)
  while [ $try -le 3 ]; do
   nmcli conn mod cmynode -ipv4.addresses ${addr}/$prefix 2>/dev/null
   nmcli conn mod cmynode +ipv4.addresses ${addr}/$prefix
-  nmcli conn up cmynode >/dev/null 2>&1
+  /TopStor/cmynodeapply.sh >/dev/null 2>&1
   if nmcli -g ipv4.addresses conn show cmynode 2>/dev/null | tr ',' '\n' | tr -d ' ' | grep -qx "${addr}/$prefix" \
      && ip -o -4 addr show 2>/dev/null | awk '{print $4}' | grep -qx "${addr}/$prefix"; then
    say "cmynodeaddr: ${addr}/$prefix is on cmynode (try $try)"
+   # tell the network where the address is now (an address that moved from another node)
+   garpdev=`ip -o -4 addr show | awk -v a="${addr}/$prefix" '$4==a {print $2; exit}'`
+   [ -n "$garpdev" ] && ( arping -U -c 2 -I $garpdev -s $addr $addr >/dev/null 2>&1 </dev/null 9>&- & )
    exit 0
   fi
   say "cmynodeaddr: ${addr}/$prefix missing after try $try"

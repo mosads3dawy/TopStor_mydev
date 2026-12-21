@@ -72,7 +72,7 @@ else
 		nmcli conn modify cmynode ipv4.dns $domainsrvi
 		echo nmcli conn modify cmynode ipv4.dns $domainsrvi
 	fi
-	nmcli conn up cmynode
+	/TopStor/cmynodeapply.sh
 	flock -u 9
  	sync
  	adminpass=`echo $adminpass | sed 's/\@\@sep/\//g'`

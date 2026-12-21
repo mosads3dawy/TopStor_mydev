@@ -49,7 +49,7 @@ then
     ip addr del ${a#*|} dev ${a%|*}
    done
   fi
-  nmcli conn up cmynode
+  /TopStor/cmynodeapply.sh
   flock -u 9
   # QC 615: the block above only runs on the container flavour; on a physical node the address (stored as <ip>/<prefix>) stayed in
   # the cmynode profile and on bond0 after the home / CIFS share was deleted and kept answering ping.  rmvoladdr.sh (already used by

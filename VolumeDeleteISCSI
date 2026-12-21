@@ -57,7 +57,7 @@ then
     targetcli saveconfig
     exec 9>>/TopStordata/cmynode.lock; flock -w 120 9   # QSD5.352: cmynode changes one at a time (cmynodeaddr.sh)
     nmcli conn mod cmynode -ipv4.addresses ${iscsiip}/${iscsisub:-24}
-    nmcli conn up cmynode
+    /TopStor/cmynodeapply.sh
     flock -u 9
    fi
   fi

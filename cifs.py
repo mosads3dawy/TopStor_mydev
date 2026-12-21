@@ -9,6 +9,73 @@ from time import sleep
 _cifslock = None
 
 
+def serving(etcdip, pool, ipaddr, ipsubnet, vtype):
+    # QSD5.368 (test 3035): True when the share container of this address already serves exactly what a new start would
+    # serve: it runs, the address is on an interface with this prefix, it mounts exactly the datasets of the active
+    # volumes of the address and its smb config is the concatenation of their share files.  After an address change
+    # VolumeCheck saw the home dirty while VolumeChangeHOME was still working, both ran cifs.py, and the second run
+    # removed the healthy container and started the same one again (a second outage of ~20 s).  Domain shares
+    # (CIFS_<domain>) build their config inside the container: never skipped.  Any doubt or error = False (start).
+    if '_' in vtype:
+        return False
+    resname = vtype+'-'+ipaddr
+    def out(*cmd):
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)
+        return r.returncode, r.stdout.decode()
+    try:
+        if not out('docker','ps','-q','-f','name=^'+resname+'$')[1].strip():
+            return False
+        if ipaddr+'/'+str(ipsubnet) not in out('ip','-o','-4','addr','show')[1].split():
+            return False
+        want, config = set(), ''
+        for vol in get(etcdip,'volume','/'+ipaddr+'/'):
+            if 'active' not in str(vol) or vtype not in str(vol):
+                continue
+            leftvol = vol[0].split('/')[4]
+            if out('zfs','list','-H','-o','name',pool+'/'+leftvol)[0] != 0:
+                continue
+            want.add('/'+pool+'/'+leftvol)
+            with open('/'+pool+'/smb.'+leftvol) as fvol:
+                config += fvol.read()
+        mounts = out('docker','inspect','-f','{{range .Mounts}}{{.Source}}{{println}}{{end}}',resname)[1].split()
+        have = set(x for x in mounts if x.startswith('/pdhc'))
+        if not want or want != have:
+            return False
+        rc, running = out('docker','exec',resname,'cat','/config/smb.conf')
+        return rc == 0 and running == config
+    except Exception as e:
+        print('serving check', resname, e)
+        return False
+
+def setpasswords(etcdip, resname, vtype):
+    if '_' in vtype:
+        return
+    # the script that sets a user's samba password inside the share container; UnixAddUser_sync copies it, but the
+    # node that created the users (the leader runs UnixAddUser) never ran that, so a share created later found no file
+    subprocess.run(['cp','-f','/TopStor/smbuserfix.sh','/etc/smbuserfix.sh'],stdout=subprocess.PIPE)
+    users=get(etcdip,'usershash','--prefix')
+    # QSD5.350: skip admin by its exact key ('admin' not in x[0] was a substring test: it-admin, admin-ops ... got no
+    # samba password in a share container started later, so after a password change plus a take-over the OLD CIFS
+    # password still worked there); a '_1' answer (etcd not reachable) is not a user
+    users=[x for x in users if isinstance(x, tuple) and len(x) == 2 and x[0].startswith('usershash/') and x[0] != 'usershash/admin' ]
+    for user in users:
+        username = user[0].split('/')[1]
+        cmdline = '/TopStor/decthis.sh '+username+' '+user[1]
+        passwd = subprocess.run(cmdline.split(),stdout=subprocess.PIPE).stdout.decode().split('_result')[1]
+        # the share container is started in the background: its samba database may not answer yet, so the password is
+        # set again until the user is in it (up to ~3 min; two shares created together take longer)
+        for attempt in range(75):
+            if not subprocess.run(['docker','ps','-q','-f','name=^'+resname+'$'],stdout=subprocess.PIPE).stdout.decode().strip():
+                print('share container is gone, password of', username, 'not set')
+                break
+            cmdline = 'docker exec '+resname+' /hostetc/smbuserfix.sh x '+username+' '+passwd
+            subprocess.run(cmdline.split(),stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            check = subprocess.run(['docker','exec',resname,'pdbedit','-L','-u',username],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            if check.returncode == 0 and username.encode() in check.stdout:
+                break
+            sleep(2)
+
+
 def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsubnet, vtype,*args):
     # QSD5.327: after a take over the activation script and VolumeCheck both start cifs.py for the same address. Each run
     # starts with rm -rf of /TopStordata/smb.<ip> and tempsmb.<ip>, so one run deleted the config of the other and docker
@@ -28,6 +95,12 @@ def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsub
         print(' the ip address is in use ')
         return
     resname = vtype+'-'+ipaddr
+    if serving(etcdip, pool, ipaddr, ipsubnet, vtype):
+        print('already served as wanted, not restarted', resname)
+        with open('/root/cifsrun.log','a') as flog:
+            flog.write(str(datetime.datetime.now())+' '+resname+' already serves these volumes: not restarted\n')
+        setpasswords(etcdip, resname, vtype)
+        return
     # QSD5.352 r9b (validator r9 V1): the active records of this address and type that this run starts (stale records
     # included: they are skipped below, but they do not change while the share starts)
     startkeys = sorted(str(x[0]) for x in volsip if x not in notsametype)
@@ -117,31 +190,7 @@ def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsub
     if not running:
         print('share container did not stay up after 5 tries, see /root/cifsrun.log', resname)
         return
-    if '_' not in vtype:
-        # the script that sets a user's samba password inside the share container; UnixAddUser_sync copies it, but the
-        # node that created the users (the leader runs UnixAddUser) never ran that, so a share created later found no file
-        subprocess.run(['cp','-f','/TopStor/smbuserfix.sh','/etc/smbuserfix.sh'],stdout=subprocess.PIPE)
-        users=get(etcdip,'usershash','--prefix')
-        # QSD5.350: skip admin by its exact key ('admin' not in x[0] was a substring test: it-admin, admin-ops ... got no
-        # samba password in a share container started later, so after a password change plus a take-over the OLD CIFS
-        # password still worked there); a '_1' answer (etcd not reachable) is not a user
-        users=[x for x in users if isinstance(x, tuple) and len(x) == 2 and x[0].startswith('usershash/') and x[0] != 'usershash/admin' ]
-        for user in users:
-            username = user[0].split('/')[1]
-            cmdline = '/TopStor/decthis.sh '+username+' '+user[1]
-            passwd = subprocess.run(cmdline.split(),stdout=subprocess.PIPE).stdout.decode().split('_result')[1]
-            # the share container is started in the background: its samba database may not answer yet, so the password is
-            # set again until the user is in it (up to ~3 min; two shares created together take longer)
-            for attempt in range(75):
-                if not subprocess.run(['docker','ps','-q','-f','name=^'+resname+'$'],stdout=subprocess.PIPE).stdout.decode().strip():
-                    print('share container is gone, password of', username, 'not set')
-                    break
-                cmdline = 'docker exec '+resname+' /hostetc/smbuserfix.sh x '+username+' '+passwd
-                subprocess.run(cmdline.split(),stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-                check = subprocess.run(['docker','exec',resname,'pdbedit','-L','-u',username],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-                if check.returncode == 0 and username.encode() in check.stdout:
-                    break
-                sleep(2)
+    setpasswords(etcdip, resname, vtype)
             
     print(mounts)
     return
@@ -150,6 +199,9 @@ def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsub
  
 
 if __name__=='__main__':
+ # cifs.py serving <etcdip> <pool> <ip> <subnet> <type>: exit 0 = the share of the address needs no restart
+ if sys.argv[1] == 'serving':
+  sys.exit(0 if serving(*sys.argv[2:7]) else 1)
  leader = sys.argv[1]
  leaderip = sys.argv[2]
  myhost = sys.argv[3]

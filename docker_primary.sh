@@ -7,7 +7,10 @@ myhostip=`echo $@ | awk '{print $2}'`
 leaderip=`echo $@ | awk '{print $3}'`
 myclusterip=$leaderip
 leader=$myhost
-nmcli conn up mynode
+# QSD5.368: 'conn up mynode' replaced the active cmynode profile and took every volume address of this node off the
+# interface for seconds (shares could not bind, clients and the heartbeat of the others lost the node).  Only when
+# cmynode is not the active profile.
+[ -n "`nmcli -g GENERAL.DEVICES conn show cmynode 2>/dev/null`" ] || nmcli conn up mynode
 #zpool export -a
 eth1='enp0s8'
 eth2='enp0s8'
@@ -19,7 +22,7 @@ setenforce 0
 #targetcli clearconfig confirm=true
 exec 9>>/TopStordata/cmynode.lock; flock -w 120 9   # QSD5.352: cmynode changes one at a time (cmynodeaddr.sh)
 nmcli conn mod cmynode +ipv4.addresses $myclusterip 
-nmcli conn up cmynode
+/TopStor/cmynodeapply.sh
 flock -u 9
 # Tell the network that the cluster ip lives here now (gratuitous ARP).  Without it a client that talked to the
 # old leader keeps the cluster ip on the dead node's MAC until its own ARP entry ages (measured: 34-47 s, although

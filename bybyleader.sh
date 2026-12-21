@@ -7,7 +7,10 @@ myhostip=`echo $@ | awk '{print $2}'`
 leaderip=`echo $@ | awk '{print $3}'`
 myclusterip=$leaderip
 leader=$myhost
-nmcli conn up mynode
+# QSD5.368: 'conn up mynode' replaced the active cmynode profile and took every volume address of this node off the
+# interface for seconds (shares could not bind, clients and the heartbeat of the others lost the node).  Only when
+# cmynode is not the active profile.
+[ -n "`nmcli -g GENERAL.DEVICES conn show cmynode 2>/dev/null`" ] || nmcli conn up mynode
 #zpool export -a
 eth1='enp0s8'
 eth2='enp0s8'
@@ -18,7 +21,7 @@ data2dev=$eth2
 setenforce 0
 #targetcli clearconfig confirm=true
 # QSD5.352 r2: cmynode changes one at a time (lock of cmynodeaddr.sh; a failed lock after 120 s goes on as before)
-( flock -w 120 9; nmcli conn mod cmynode +ipv4.addresses $myclusterip; nmcli conn up cmynode ) 9>>/TopStordata/cmynode.lock
+( flock -w 120 9; nmcli conn mod cmynode +ipv4.addresses $myclusterip; /TopStor/cmynodeapply.sh ) 9>>/TopStordata/cmynode.lock
 myclusterip=$leaderip
 pkill iscsiwatch
 pkill topstorrecvreply

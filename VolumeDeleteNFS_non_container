@@ -41,7 +41,7 @@ then
   if [ $? -ne 0 ];
   then
    	nmcli conn mod cmynode -ipv4.addresses ${volip}/$volsubnet
-  	nmcli conn up cmynode
+  	/TopStor/cmynodeapply.sh
   fi
   stamp=`date +%s`
   ETCDCTL_API=3 /pace/etcdput.py $leaderip sync/volumes/${DG}_$name/request volumes_$stamp
