@@ -106,14 +106,8 @@ then
 	 ETCDCTL_API=3 /pace/etcdput.py $leaderip volumes/CIFS/$myhost/$DG/$name $DG/$name/no/yes/$writev/administrator/yes/$ipaddr/$ipsubnet/$active
 	 ETCDCTL_API=3 /pace/etcdput.py $leaderip sync/volumes/${DG}_$name/request volumes_$stamp
 	 ETCDCTL_API=3 /pace/etcdput.py $leaderip sync/volumes/${DG}_$name/request/$leader volumes_$stamp
-	 chmod 2770 /$DG/$name
-	 setfacl -b -R /$DG/$name
-	 echo $writev | grep -w nogroup
-	 if [ $? -ne 0 ];
-	 then
-	  writevtemp=`echo $writev | sed 's/\,/ /g'`
-	  for grp in $writevtemp ;do  setfacl -R -m g:$grp:rwx /$DG/$name; setfacl -R -d -m g:$grp:r-x /$DG/$name; done
-	 fi
+	 # QX-530: the same rights as VolumeCreateCIFS (3770: only the owner deletes or renames), from the same helper
+	 /TopStor/cifsacl.sh /$DG/$name $writev
 
  fi
 
@@ -147,13 +141,6 @@ then
  sed -i "s/IPSUBNET/$ipsubnet/g" /TopStordata/smb.${name}
  sed -i "s/ACTIVE/$active/g" /TopStordata/smb.${name}
  yes | cp /TopStordata/smb.$name /$DG/
- echo $writev | egrep -w 'nogroup|DOMAIN'
- if [ $? -ne 0 ];
- then
-  setfacl -b -R /$DG/$name
-  writevtemp=`echo $writev | sed 's/\,/ /g'`
-  for grp in $writevtemp ;do  setfacl -R -m g:$grp:rwx /$DG/$name; setfacl -R -d -m g:$grp:r-x /$DG/$name; done
- fi
  echo ETCDCTL_API=3 /pace/etcdput.py $leaderip volumes/CIFS/$myhost/$DG/$name $DG/$name/no/yes/$writev/administrator/yes/$ipaddr/${ipsubnet}$extraparms/$active
  ETCDCTL_API=3 /pace/etcdput.py $leaderip volumes/CIFS/$myhost/$DG/$name $DG/$name/no/yes/$writev/administrator/yes/$ipaddr/${ipsubnet}$extraparms/$active
  stamp=`date +%s`
