@@ -2194,6 +2194,12 @@ def volumecreate(data):
    return data
   data['groups'] = only_everyone(grps)
  if 'ISCSI' in data['type']:
+  if portalport_bad(data.get('portalport')):
+   return portalport_refuse(data, data.get('name'))
+  if 'initiators' in data:
+   data['initiators'], bad = iscsi_initiators(data['initiators'])
+   if bad is not None:
+    return initiator_refuse(data, data.get('name'), bad)
   chapuser, chapstored, why = iscsi_chap(data)
   if why:
    logmsg.sendlog('ISCSIfa02','error',data['user'],logname(data.get('name')))
@@ -2418,6 +2424,46 @@ def usersauth(data):
  postchange(cmndstring)
  return data
 
+# ---- iSCSI portal port and initiators (QSD5.376, QC test 3057 / QX-546; the port range is from QSD5.352-r10s, QC 651) ----
+PORTALPORT_MIN = 1024
+PORTALPORT_MAX = 65535
+
+def portalport_bad(value):
+ try:
+  port = int(str(value).strip())
+ except (TypeError, ValueError):
+  return True
+ return not (PORTALPORT_MIN <= port <= PORTALPORT_MAX)
+
+def portalport_refuse(data, name):
+ logmsg.sendlog('ISCSIfa04','error',data.get('user'),logname(name),logname(str(data.get('portalport'))))
+ return {'response': 'error', 'error': 'invalidport',
+         'message': 'portalport must be a number from %d to %d' % (PORTALPORT_MIN, PORTALPORT_MAX)}
+
+# The names LIO takes for an ACL (rtslib_fb/utils.py, normalize_wwn: iqn, eui, naa; it lower-cases them first).  Any other
+# text was answered 200 and logged as success while targetcli made no ACL.  The iqn form is limited to the characters of
+# an iSCSI name: the list is one word of the command line of VolumeCreate/ChangeISCSI and one field of the volume record.
+ISCSI_NO_INITIATOR = 'This_lun_is_not_mapped'      # what the web UI sends for an empty list
+INITIATOR_RE = re.compile(r'iqn\.[0-9]{4}-[01][0-9]\.[a-z0-9.:-]*\.[a-z0-9.:-]*|eui\.[0-9a-f]{16}|naa\.[125][0-9a-f]{15}')
+
+def iscsi_initiators(value):
+ # returns (the list as it is stored, None) or (None, the first initiator LIO cannot accept)
+ names = []
+ for item in str(value).split(','):
+  if not item or item == ISCSI_NO_INITIATOR:
+   continue
+  name = item.lower()
+  if len(name) > 223 or not INITIATOR_RE.fullmatch(name):
+   return None, item
+  if name not in names:
+   names.append(name)
+ return ','.join(names) or ISCSI_NO_INITIATOR, None
+
+def initiator_refuse(data, name, bad):
+ logmsg.sendlog('ISCSIfa05','error',data.get('user'),logname(name),logname(bad))
+ return {'response': 'error', 'error': 'invalidinitiator',
+         'message': 'invalid parameter: initiators (not an iSCSI name such as iqn.1994-05.com.redhat:host1: '+re.sub(r'[^A-Za-z0-9.:_-]','.',bad)[:64]+')'}
+
 @app.route('/api/v1/volumes/config', methods=['GET','POST'])
 @login_required
 @audit_command
@@ -2503,6 +2549,12 @@ def volumeconfig_do(data):
  datastr = ''
  data['owner'] = allinfo['hosts'][allinfo['pools'][volume['pool']]['host']]['name']
  if 'ISCSI' in data['type']:
+  if 'portalport' in data and portalport_bad(data.get('portalport')):
+   return portalport_refuse(data, data.get('volume'))
+  if 'initiators' in data:
+   data['initiators'], bad = iscsi_initiators(data['initiators'])
+   if bad is not None:
+    return initiator_refuse(data, data.get('volume'), bad)
   chapuser, chapstored, why = iscsi_chap(data, volume)
   if why:
    logmsg.sendlog('ISCSIfa02','error',data['user'],logname(data.get('volume')))
