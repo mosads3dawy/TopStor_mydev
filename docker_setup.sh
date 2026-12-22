@@ -455,8 +455,16 @@ docker run -itd --rm --privileged \
 	       stamp=`date +%s%N`
 	       fi
 	       echo initializaing volume pool leader clsuternode data
+	       # QX-525 (QC 678/679): this node's own etcd copy must never erase the alias the cluster holds for it: a lost copy reads
+	       # '_1' and a stale one is old.  The leader's value wins when it is set, else this node's own, else the host name; never
+	       # '_1'.  /root/newalias (a join with an alias) wins over all.  The result is also written back to the local copy.
 	       myalias=`docker exec etcdclient /pace/etcdgetlocal.py $aliast/$myhost`
+	       leaderalias=`/pace/etcdget.py $myclusterip $aliast/$myhost 2>/dev/null | tail -1`
+	       case "$leaderalias" in ''|_1|-1|None) ;; *) myalias=$leaderalias ;; esac
+	       case "$myalias" in ''|_1|-1|None) myalias=$myhost ;; esac
 	       if [ -n "$newalias" ]; then myalias=$newalias; fi
+	       echo "alias of $myhost taken as $myalias" >> /root/dockerlogs.txt
+	       docker exec etcdclient /pace/etcdputlocal.py $aliast/$myhost "$myalias"
 	       leader=`/pace/etcdget.py $myclusterip leader`
 	       docker exec etcdclient /pace/etcdputlocal.py leader $leader 
 	       docker exec etcdclient /pace/etcdputlocal.py leaderip $myclusterip
@@ -468,10 +476,10 @@ docker run -itd --rm --privileged \
 	       docker exec etcdclient /pace/etcddellocal.py sync/pool Del_ 2>/dev/null
 	       docker exec etcdclient /pace/etcddellocal.py sync/volume Add_ 2>/dev/null
 	       docker exec etcdclient /pace/etcddellocal.py sync/volume Del_ 2>/dev/null
-	       /pace/etcdput.py $myclusterip $aliast/$myhost $myalias
+	       /pace/etcdput.py $myclusterip $aliast/$myhost "$myalias"
 #/TopStor/syncq.py $myclusterip $myhost 2>/root/syncqerror
 	       stamp=`date +%s%N`
-	       myalias=`echo $myalias | sed 's/\_/\:\:\:/g'`
+	       myalias=`echo "$myalias" | sed 's/\_/\:\:\:/g'`
 	       /pace/etcddel.py $myclusterip sync/$aliast/Add_${myhost} --prefix
 	       if [ $isprimary -ne 0 ];
 	       then
@@ -482,9 +490,9 @@ docker run -itd --rm --privileged \
 	       /TopStor/activepoolsync.py
 
 	       fi		
-	       /pace/etcdput.py $myclusterip sync/$aliast/Add_${myhost}_$myalias/request ${aliast}_$stamp.
-	       /pace/etcdput.py $myclusterip sync/$aliast/Add_${myhost}_$myalias/request/$myhost ${aliast}_$stamp.
-	       /pace/etcdput.py $myclusterip sync/$aliast/Add_${myhost}_$myalias/request/$leader ${aliast}_$stamp.
+	       /pace/etcdput.py $myclusterip "sync/$aliast/Add_${myhost}_$myalias/request" ${aliast}_$stamp.
+	       /pace/etcdput.py $myclusterip "sync/$aliast/Add_${myhost}_$myalias/request/$myhost" ${aliast}_$stamp.
+	       /pace/etcdput.py $myclusterip "sync/$aliast/Add_${myhost}_$myalias/request/$leader" ${aliast}_$stamp.
 	       issync=`/pace/etcdget.py $myclusterip sync initial`initial
 	       /pace/checksyncs.py restetcd $myclusterip $myhost >/dev/null
 	       echo $issync | grep $myhost
