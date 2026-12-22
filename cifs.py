@@ -79,8 +79,8 @@ def setpasswords(etcdip, resname, vtype, onlymissing=False):
                 print('share container is gone, password of', username, 'not set')
                 break
             cmdline = 'docker exec '+resname+' /hostetc/smbuserfix.sh x '+username+' '+passwd
-            subprocess.run(cmdline.split(),stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-            if userok(resname, username):
+            fixed = subprocess.run(cmdline.split(),stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            if fixed.returncode == 0 and userok(resname, username):
                 break
             sleep(2)
 
