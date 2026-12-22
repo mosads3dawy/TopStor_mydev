@@ -32,7 +32,9 @@ then
         else
                 etcd=$leaderip
         fi
- docker exec etcdclient /TopStor/logqueue.py `basename "$0"` running $userreq
+ # QSD5.368 (test 3035): the two start messages take ~4 s and nothing below waits for them
+ ( docker exec etcdclient /TopStor/logqueue.py `basename "$0"` running $userreq
+   docker exec etcdclient /TopStor/logmsg.py VolCst01 info $userreq $name ) >/dev/null 2>&1 &
  if [ $writev != 'nogroup' ];
  then
   writev=`echo $writev | sed 's/nogroup//g'`
@@ -47,7 +49,6 @@ then
   *) [ "$active" = 'disabled' ] || echo "statusmount '$active' written as disabled" >> /root/volchange; active='disabled' ;;
  esac
  echo $pDG $name $quota $writev $ipaddr $ipsubnet $myhost $userreq $extraparms>> /root/volchange
- docker exec etcdclient /TopStor/logmsg.py VolCst01 info $userreq $name
  echo name=$name
  myhost=`hostname -s`
  older=`ETCDCTL_API=3 /pace/etcdget.py $etcd volumes $name `
@@ -115,6 +116,15 @@ echo /pace/etcdput.py $leaderip volumes/HOMEE/$myhost/$DG/$name $DG/$name/no/yes
  ETCDCTL_API=3 /pace/etcdget.py $leaderip volumes $name
  # QSD5.352 (QC 706): the old HOMEE-<old ip> container and the old address go when the address or the subnet changes
  # (VolumeDockerChange.py '<old ip> <old subnet> <type> <dataset>'; the address stays while another dataset uses it)
+ # QSD5.368 (test 3035): on a NEW address the new share is started beside the removal of the old container, not after it
+ # ('docker rm -f' of a share took ~9 s and the home was served on the new address only after the 45 s of the test).
+ # Same address (subnet change): the container has the same name, cifs.sh replaces it itself, the order below stays.
+ startpid=''
+ if [ $addrchange -eq 1 ] && [ "$oldipaddr" != "$ipaddr" ] && [ "$active" = 'active' ];
+ then
+  /TopStor/cifs.py $leader $leaderip $myhost $myhostip $leaderip $DG $name $ipaddr $ipsubnet HOMEE &
+  startpid=$!
+ fi
  if [ $addrchange -eq 1 ];
  then
   /TopStor/VolumeDockerChange.py $oldipaddr ${oldipsubnet:-24} HOMEE $DG/$name
@@ -142,7 +152,10 @@ echo /pace/etcdput.py $leaderip volumes/HOMEE/$myhost/$DG/$name $DG/$name/no/yes
  # r6: the share is started on the new address now (as VolumeCreateHOME does; cifs.py takes the per-address lock, a
  # VolumeCheck run for the same address waits for it); an old-address container that a VolumeCheck run started in the
  # meantime is removed again when no home of this node uses the old address any more
- if [ $offnow -eq 0 ] && { [ $addrchange -eq 1 ] || [ $regen -eq 1 ]; };
+ if [ -n "$startpid" ];
+ then
+  wait $startpid
+ elif [ $offnow -eq 0 ] && { [ $addrchange -eq 1 ] || [ $regen -eq 1 ]; };
  then
   # r8 (validator r7 N2): cifs.py reads the homes of the address from the LEADER's etcd, where the record was just
   # written.  On a follower $etcd is its own copy, refreshed by the sync loop seconds later: a home disabled on an address
