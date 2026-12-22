@@ -29,11 +29,13 @@ myhost=`docker exec etcdclient /TopStor/etcdgetlocal.py clusternode`
  	fi
 
 echo /pace/addzfsvolumeastarget.sh $pool ${vol} $ipaddr $portalport $targetiqn $chapuser $chappas
+ maprc=0   # QSD5.377: not 0 when the LUN was not mapped to one of its initiators
  for i in $(echo $targetiqn | sed "s/,/ /g")
  do
 #pdhcp2524812990 pool1is_250024055 10.11.11.11 3263 iqn.1991-05.com.microsoft:desktop-jckvhk3 MoatazNegm MezoAdmin
-  /pace/addzfsvolumeastarget.sh $pool $vol $ipaddr $portalport $i $chapuser $chappas 
+  /pace/addzfsvolumeastarget.sh $pool $vol $ipaddr $portalport $i $chapuser $chappas || maprc=1
 
     # call your procedure/other scripts here below
  done
 #/pace/addzfsvolumeastarget.sh $pool ${vol} $ipaddr $portalport $targetiqn $chapuser $chappas
+exit $maprc

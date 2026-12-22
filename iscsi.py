@@ -35,9 +35,9 @@ def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsub
     cmdline='/TopStor/iscsi.sh $leaderip $pool $name $ipaddr $ipsubnet $portalport $targetiqn $chapuser $chappas'
     cmdline='/TopStor/iscsi.sh $leaderip $pool $name $ipaddr $ipsubnet $portalport $targetiqn $chapuser $chappas'
     cmdline = '/TopStor/iscsi.sh '+resname+' '+mounts+' '+ipaddr+' '+ipsubnet+' '+vtype+' '+" ".join(args)
-    subprocess.run(cmdline.split(),stdout=subprocess.PIPE)  
+    rc = subprocess.run(cmdline.split(),stdout=subprocess.PIPE).returncode
     print(mounts)
-    return
+    return rc
     #if len(checkipaddr1) != 0 or len :
 
  
@@ -56,4 +56,4 @@ if __name__=='__main__':
  initqueue(leaderip, myhost)
  with open('/root/cifspytmp','w') as f:
   f.write(str(sys.argv))
- create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsubnet, vtype,*sys.argv[11:])
+ sys.exit(create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsubnet, vtype,*sys.argv[11:]) or 0)

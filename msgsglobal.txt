@@ -459,6 +459,7 @@ ISCSIfa02:1: : from :: Not done, the CHAP user or secret of the iSCSI volume : i
 ISCSIfa03:1: : from :: Not done, the CHAP of the iSCSI volume : differs from the other iSCSI volumes on the address :
 ISCSIfa04:1: : from :: Not done, the portal port of the iSCSI volume : must be a number from 1024 to 65535, not :
 ISCSIfa05:1: : from :: Not done, the initiator list of the iSCSI volume : has a name the target cannot accept :
+ISCSIfa06:1: : from :: Problem occurred while mapping the iSCSI volume : to its initiators
 Poolcap90:1: : from :: Pool : is above 90 percent of its real capacity, free space left : 
 ApiKey1000:1: : from :: API key : created
 ApiKey1001:1: : from :: API key : regenerated, the old key no longer works
