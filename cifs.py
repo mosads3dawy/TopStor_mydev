@@ -47,7 +47,15 @@ def serving(etcdip, pool, ipaddr, ipsubnet, vtype):
         print('serving check', resname, e)
         return False
 
-def setpasswords(etcdip, resname, vtype):
+def userok(resname, username):
+    # the user is in the samba database of the share and enabled ('smbpasswd -a' that did not finish leaves it disabled)
+    check = subprocess.run(['docker','exec',resname,'pdbedit','-L','-v','-u',username],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    flags = [ l for l in check.stdout.decode(errors='replace').splitlines() if l.startswith('Account Flags') ]
+    return check.returncode == 0 and len(flags) > 0 and 'D' not in flags[0].split(':',1)[1]
+
+def setpasswords(etcdip, resname, vtype, onlymissing=False):
+    # onlymissing: the share was not restarted.  A user who can log in is left alone (smbuserfix.sh deletes and adds the
+    # user again: a login in that moment is refused)
     if '_' in vtype:
         return
     # the script that sets a user's samba password inside the share container; UnixAddUser_sync copies it, but the
@@ -60,6 +68,8 @@ def setpasswords(etcdip, resname, vtype):
     users=[x for x in users if isinstance(x, tuple) and len(x) == 2 and x[0].startswith('usershash/') and x[0] != 'usershash/admin' ]
     for user in users:
         username = user[0].split('/')[1]
+        if onlymissing and userok(resname, username):
+            continue
         cmdline = '/TopStor/decthis.sh '+username+' '+user[1]
         passwd = subprocess.run(cmdline.split(),stdout=subprocess.PIPE).stdout.decode().split('_result')[1]
         # the share container is started in the background: its samba database may not answer yet, so the password is
@@ -70,8 +80,7 @@ def setpasswords(etcdip, resname, vtype):
                 break
             cmdline = 'docker exec '+resname+' /hostetc/smbuserfix.sh x '+username+' '+passwd
             subprocess.run(cmdline.split(),stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-            check = subprocess.run(['docker','exec',resname,'pdbedit','-L','-u',username],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-            if check.returncode == 0 and username.encode() in check.stdout:
+            if userok(resname, username):
                 break
             sleep(2)
 
@@ -99,7 +108,7 @@ def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsub
         print('already served as wanted, not restarted', resname)
         with open('/root/cifsrun.log','a') as flog:
             flog.write(str(datetime.datetime.now())+' '+resname+' already serves these volumes: not restarted\n')
-        setpasswords(etcdip, resname, vtype)
+        setpasswords(etcdip, resname, vtype, onlymissing=True)
         return
     # QSD5.352 r9b (validator r9 V1): the active records of this address and type that this run starts (stale records
     # included: they are skipped below, but they do not change while the share starts)
