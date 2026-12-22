@@ -19,7 +19,8 @@ for c in `docker ps --format '{{.Names}}' 2>/dev/null`; do
  docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' $c 2>/dev/null | tr ' ' '\n' | grep -qFx "/$pool/$vol" || continue
  ip=${c#*-}
  echo "`date +%T` $c holds $pool/$vol: removed" >> /root/volbusyfree
- /TopStor/VolumeDockerChange.py $ip 24 $vt $pool/$vol
+ # QSD5.369 (test 3039): not while a start of this address runs (cifs.py holds its lock)
+ ( flock -w 300 8; /TopStor/VolumeDockerChange.py $ip 24 $vt $pool/$vol ) 8>>/TopStordata/cifs.$ip.lock
  other=`/TopStor/getvols.sh $kind | grep -vF "$pool/$vol/" | grep -F "/$ip/" | grep '/active$' | head -n 1`
  if [ -n "$other" ]; then
   opool=`echo $other | cut -d/ -f1`; oname=`echo $other | cut -d/ -f2`; osub=`echo $other | cut -d/ -f9`

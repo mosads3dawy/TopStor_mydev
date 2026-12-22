@@ -10,6 +10,14 @@ vtype=`echo $@ | awk '{print $5}'`
 echo $@ > /root/`basename "$0"`
 
 docker exec etcdclient /TopStor/logqueue.py `basename "$0"` running $userreq
+# QSD5.369 (test 3039): a share start (cifs.py) and this removal of the same address one at a time.  Without the lock a
+# start that had read this volume's record ran 'docker run' after the removal: the address stayed up and docker made
+# directories for the removed bind sources.  The lock file is never removed (a waiter would lock the old file).
+if [ -n "$volip" ]; then
+ exec 8>>/TopStordata/cifs.${volip}.lock
+ flock -w 300 8 || echo "`date +%T` $volip: no lock after 300 s, going on" >> /root/cifsremove.restart
+fi
+restart=''
 /TopStor/etcddel.py $leaderip vol $vol
 /TopStor/etcddel.py $leaderip replivol $vol
 /TopStor/etcddel.py $leaderip size $vol 
@@ -63,6 +71,18 @@ else
  # one address deleted 1 s apart, the second 'zfs destroy' found the dataset held by the new container (NFS1001).  The
  # share is started again through cifs.py now (per-address lock, records from the LEADER: this volume's record is already
  # gone, so the new container does not mount it), in the background; a domain share (CIFS_<domain>) is left to VolumeCheck.
+ restart=yes
+fi
+/TopStor/etcddel.py $leaderip vol $vol
+/TopStor/etcddel.py $leaderip replivol $vol
+# QSD5.337: nothing of the address' share is left behind (delblock.py rewrites .new)
+if [ -n "$volip" ] && [ ! -s /TopStordata/smb.$volip ]; then
+ rm -f /TopStordata/smb.${volip}.new /TopStordata/smb.$volip
+fi
+# the lock is released before the remaining share is started again (cifs.py takes it)
+[ -n "$volip" ] && flock -u 8
+exec 8>&-
+if [ -n "$restart" ]; then
  case $vtype in
   HOMEE|HOME) kind=home; ctype=HOMEE ;;
   CIFS) kind=cifs; ctype=CIFS ;;
@@ -78,11 +98,5 @@ else
   echo "`date +%T` $opool/$oname still on $volip: share started again" >> /root/cifsremove.restart
   ( /TopStor/cifs.py $leader $leaderip $myhost $myhostip $leaderip $opool $oname $volip ${osub:-24} $ctype > /dev/null 2>&1 & )
  fi
-fi
-/TopStor/etcddel.py $leaderip vol $vol
-/TopStor/etcddel.py $leaderip replivol $vol
-# QSD5.337: nothing of the address' share is left behind (delblock.py rewrites .new; the lock came from cifs.sh)
-if [ -n "$volip" ] && [ ! -s /TopStordata/smb.$volip ]; then
- rm -f /TopStordata/smb.${volip}.new /TopStordata/cifs.${volip}.lock /TopStordata/smb.$volip
 fi
  docker exec etcdclient /TopStor/logqueue.py `basename "$0"` finish $userreq

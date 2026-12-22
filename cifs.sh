@@ -13,6 +13,12 @@ echo mounts $mounts >> /root/cifstmp
 echo ip and subnet $ipaddr $ipsubnet >> /root/cifstmp
 docker rm -f $resname
 /TopStor/cmynodeaddr.sh add $ipaddr $ipsubnet    # QSD5.352 (QC 698): locked, checked, retried
+# QSD5.369 (test 3039): docker creates a missing bind-mount source as an empty DIRECTORY (a destroyed volume came back as
+# a directory, the share config became one): start nothing when a source is gone
+for m in $mounts; do
+	[ "$m" = "-v" ] || [ -d "${m%%:*}" ] || { echo "cifs.sh: ${m%%:*} is missing, $resname not started"; exit 1; }
+done
+[ -f /TopStordata/smb.${ipaddr} ] || { echo "cifs.sh: /TopStordata/smb.${ipaddr} is missing, $resname not started"; exit 1; }
 echo $vtype | grep '_' 
 if [ $? -ne 0 ];
 then

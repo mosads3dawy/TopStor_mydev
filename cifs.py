@@ -85,6 +85,28 @@ def setpasswords(etcdip, resname, vtype, onlymissing=False):
             sleep(2)
 
 
+def volnames(vols):
+    # <pool>/<volume> of the records (the host part of the key changes with a take over)
+    return sorted(set('/'.join(str(x[0]).split('/')[3:5]) for x in vols))
+
+def droporphan(etcdip, resname, ipaddr, ipsubnet):
+    # QSD5.369 (test 3039): a start that gives up leaves no share container and no address behind when no active volume
+    # of any type is left on the address (rmvoladdr.sh keeps the address while a dataset still has it).  An etcd that
+    # does not answer looks like 'no volume' too: asked for the leader first, and nothing is removed without an answer.
+    if '_1' in str(get(etcdip,'leader')) or any('active' in str(x) for x in get(etcdip,'volume','/'+ipaddr+'/')):
+        return
+    subprocess.run(['docker','rm','-f',resname],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    subprocess.run(['rm','-rf','/TopStordata/smb.'+ipaddr,'/TopStordata/tempsmb.'+ipaddr],stdout=subprocess.PIPE)
+    subprocess.run(['/TopStor/rmvoladdr.sh',ipaddr,str(ipsubnet)],stdout=subprocess.PIPE)
+
+def passwordsunlocked(etcdip, resname, ipaddr, vtype, onlymissing=False):
+    # QSD5.369: setting the passwords can take minutes; a delete must not wait for it on the address lock.  The address
+    # lock is released first (never held while waiting here), one password run per address at a time on its own lock.
+    fcntl.flock(_cifslock, fcntl.LOCK_UN)
+    with open('/TopStordata/cifs.'+ipaddr+'.pw.lock','w') as pwlock:
+        fcntl.flock(pwlock, fcntl.LOCK_EX)
+        setpasswords(etcdip, resname, vtype, onlymissing)
+
 def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsubnet, vtype,*args):
     # QSD5.327: after a take over the activation script and VolumeCheck both start cifs.py for the same address. Each run
     # starts with rm -rf of /TopStordata/smb.<ip> and tempsmb.<ip>, so one run deleted the config of the other and docker
@@ -108,11 +130,11 @@ def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsub
         print('already served as wanted, not restarted', resname)
         with open('/root/cifsrun.log','a') as flog:
             flog.write(str(datetime.datetime.now())+' '+resname+' already serves these volumes: not restarted\n')
-        setpasswords(etcdip, resname, vtype, onlymissing=True)
+        passwordsunlocked(etcdip, resname, ipaddr, vtype, onlymissing=True)
         return
     # QSD5.352 r9b (validator r9 V1): the active records of this address and type that this run starts (stale records
     # included: they are skipped below, but they do not change while the share starts)
-    startkeys = sorted(str(x[0]) for x in volsip if x not in notsametype)
+    startkeys = volnames(x for x in volsip if x not in notsametype)
     cmdline='rm -rf /TopStordata/tempsmb.'+ipaddr
     subprocess.run(cmdline.split(),stdout=subprocess.PIPE)  
     cmdline='rm -rf /TopStordata/smb.'+ipaddr
@@ -175,19 +197,17 @@ def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsub
     # this script) could not repair anything.  Start it again until it stays up; keep the output of every try.
     running = False
     for attempt in range(5):
-        if attempt > 0:
-            # r9b (validator r9 V1): the container is gone: removed by a delete or change of this address (cifsremove.sh,
-            # volbusyfree.sh, VolumeChangeHOME; they do not take this address's lock) or it died.  The mount list above was
-            # read at the start: a home deleted in between came back in a new container (docker made an empty directory
-            # /<pool>/<home> after the destroy, the address went up again).  Started again only while the address still
-            # has the volumes this run read; otherwise the caller / the next VolumeCheck pass decides.  An unreadable
-            # registry ('_1') also stops here (VolumeCheck starts the share later).
-            nowv = [ x for x in get(etcdip,'volume','/'+ipaddr+'/') if 'active' in str(x) and vtype in str(x) ]
-            if sorted(str(x[0]) for x in nowv) != startkeys:
-                print('the volumes of', ipaddr, 'changed while the share was starting: left to VolumeCheck')
-                with open('/root/cifsrun.log','a') as flog:
-                    flog.write(str(datetime.datetime.now())+' '+resname+' stopped: the volumes of '+ipaddr+' changed while the share was starting\n')
-                return
+        # r9b (validator r9 V1), QSD5.369 (test 3039): the records were read before the waits above (and, for a further try,
+        # the container is gone).  Removers (cifsremove.sh, volbusyfree.sh) take this address's lock; a change or disable
+        # does not.  Every try, the first one too, starts only while the address still has the volumes this run read;
+        # otherwise the caller / the next VolumeCheck pass decides.  An unreadable registry ('_1') also stops here.
+        nowv = [ x for x in get(etcdip,'volume','/'+ipaddr+'/') if 'active' in str(x) and vtype in str(x) ]
+        if volnames(nowv) != startkeys:
+            print('the volumes of', ipaddr, 'changed while the share was starting: left to VolumeCheck')
+            with open('/root/cifsrun.log','a') as flog:
+                flog.write(str(datetime.datetime.now())+' '+resname+' stopped: the volumes of '+ipaddr+' changed while the share was starting\n')
+            droporphan(etcdip, resname, ipaddr, ipsubnet)
+            return
         res = subprocess.run(cmdline.split(),stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         with open('/root/cifsrun.log','a') as flog:
             flog.write(str(datetime.datetime.now())+' '+resname+' try '+str(attempt)+'\n'+res.stdout.decode()[-1500:]+'\n')
@@ -198,8 +218,9 @@ def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsub
             break
     if not running:
         print('share container did not stay up after 5 tries, see /root/cifsrun.log', resname)
+        droporphan(etcdip, resname, ipaddr, ipsubnet)
         return
-    setpasswords(etcdip, resname, vtype)
+    passwordsunlocked(etcdip, resname, ipaddr, vtype)
             
     print(mounts)
     return
