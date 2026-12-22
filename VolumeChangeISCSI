@@ -103,6 +103,26 @@ then
    flock -u 9
   fi
  done
+ # QSD5.375 (QC 650, 3053 / QX-540): a new portal port added <address>:<new port> and kept <address>:<old port>.  Every
+ # portal of the address whose port no iSCSI volume record on that address uses is deleted (also ones left by earlier
+ # changes), then the firewall ports that no volume uses any more are closed.  Nothing is removed unless the reply of
+ # etcd holds the record written above.
+ records=`/pace/etcdget.py $leaderip volumes/ISCSI --prefix 2>/dev/null`
+ if echo "$records" | grep -q "/$name'"; then
+  for addr in `echo $ipaddr $oldipaddr | tr ' ' '\n' | grep '\.' | sort -u`
+  do
+   ipdom=`echo $addr | sed 's/\.//g'`
+   tiqn=iqn.2016-03.com.$ipdom:data
+   for portal in `ls /sys/kernel/config/target/iscsi/$tiqn/tpgt_1/np 2>/dev/null`
+   do
+    [ "${portal%:*}" = "$addr" ] || continue
+    port=${portal##*:}
+    echo "$records" | awk -F"'" '{print $4}' | awk -F'/' -v a="$addr" -v p="$port" '$3 == a && $5 == p {f=1} END {exit !f}' && continue
+    targetcli iscsi/$tiqn/tpg1/portals delete $addr $port
+   done
+  done
+  /pace/iscsiportfw.sh prune $leaderip $name
+ fi
  targetcli saveconfig
  /pace/putzpool.py 
  docker exec etcdclient /TopStor/logmsg.py VolCsu01 info $userreq $name
