@@ -1442,6 +1442,8 @@ def dgsaddtopool(data):
  else:
   # QSD5.359: DGsetPool has no add handler for this layout (e.g. single): a clear 400, not UnboundLocalError -> 'internal error'
   return jsonify({'response': 'error', 'message': 'adding a '+str(data['redundancy'])+' group to a pool is not supported'}), 400
+ for dsk in selecteddisks:      # QX-534: not to be taken as a spare while this request runs
+  put(leaderip, 'pendingdisk/'+str(dsk), str(time.time()))
  cmndstring = '/TopStor/DGsetPool '+leaderip+' '+datastr
  postchange(cmndstring,data['owner'])
 # z= cmndstring.split(' ')
@@ -1675,6 +1677,8 @@ def dgsnewpool(data):
     elif 'raid6' in data['redundancy']:
         datastr = 'parity2 '+data['user']+' '+data['owner']+" "+diskstring+" "+cachestring+" nopool "+data['user']+" "+data['owner']
 
+    for dsk in list(selecteddisks) + [c.split(':')[0] for c in cachestring.split()[1:]]:      # QX-534: not a spare meanwhile
+        put(leaderip, 'pendingdisk/'+str(dsk), str(time.time()))
     cmndstring = '/TopStor/DGsetPool '+leaderip+' '+datastr+' '+data['user']
     postchange(cmndstring, data['owner'])
 
@@ -1738,6 +1742,8 @@ def dgsupdatecache(data):
     for dsk in new_cache:
         newstring += dsk+":"+dsk[-5:]+" "
 
+    for dsk in new_cache:      # QX-534: not to be taken as a spare while this request runs
+        put(leaderip, 'pendingdisk/'+str(dsk), str(time.time()))
     datastr = 'updatecache '+data['user']+' '+data['owner']+' '+pool+' old '+oldstring+'new '+newstring+'nopool'
     cmndstring = '/TopStor/DGsetPool '+leaderip+' '+datastr+' '+data['user']
     postchange(cmndstring, data['owner'])

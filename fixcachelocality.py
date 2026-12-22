@@ -237,6 +237,12 @@ def main():
     keep = [n for n, g, s in entries if n not in badnames and s not in DEAD_STATES]
     exclude = set(cache_disks) | set(n for n, g, s in entries)
     spares = spare_list(leaderip)
+    # QX-534: after a take-over the legs of another lost pool look free here; never take one as the cache
+    held = subprocess.run(['/usr/bin/python3', '/pace/sparereserve.py', leaderip, myhost], cwd='/pace',
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if held.returncode != 0:                       # unknown: add no disk
+        keep = keep or ['(none added: the free disks could not be checked)']
+    exclude |= set(held.stdout.decode('utf-8', 'replace').split())
     if keep:                                       # a healthy local cache is left: no second one
         new, why = None, f"pool {pool} keeps its local cache {keep}, no disk added"
     else:
