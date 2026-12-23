@@ -3030,11 +3030,13 @@ def UnixAddGroup(data):
   usrstr = 'NoUser'
  else:
   _ulist = _users_for_ids()
-  for usr in usrs.split(','):
+  for usr in usrs.split(','):     # QSD5.383 (QX-571): user names or ids, each member once, as groups/groupchange
    for suser in _ulist:
-    if str(suser['id']) == str(usr):
-     usrstr += suser['name']+',' 
+    if (str(suser['id']) == str(usr) or suser['name'] == str(usr)) and suser['name'] not in usrstr.split(','):
+     usrstr += suser['name']+','
   usrstr = usrstr[:-1]
+  if usrstr == '':
+   usrstr = 'NoUser'
 
  if check_group_name(data.get('name')):     # QSD5.338: system account / group names (UnixAddGroup would groupdel them)
     logmsg.sendlog('Unlin1027rs','error',data['user'],logname(data.get('name')))
