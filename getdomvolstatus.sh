@@ -32,7 +32,7 @@ then
 	echo _resulttimeerror_result
 	exit
 fi
-echo $dockerlogs | grep 'Preauthentication failed' >/dev/null
+echo $dockerlogs | grep -E 'Preauthentication failed|not found in Kerberos database' >/dev/null
 if [ $? -eq 0 ];
 then
 	echo _resultadminpasserror_result

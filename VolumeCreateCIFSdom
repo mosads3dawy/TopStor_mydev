@@ -74,6 +74,7 @@ then
  ./VolumeActivateCIFSdom $leaderip vol=$name user=$userreq
  /pace/putzpool.py $leaderip 
  /TopStor/SnapshotCreateHourlytrend $leaderip $DG $name 0 24 7 system 
- docker exec etcdclient /TopStor/logmsg.py NFS1007 info $userreq $DG/$name
+ # a refused domain join was already reported by cifs.py (CIFS1041): no "success" for it
+ grep -qs "$DG/$name" /TopStordata/joinfail.CIFS_${domname}-${ipaddr} || docker exec etcdclient /TopStor/logmsg.py NFS1007 info $userreq $DG/$name
 fi
  docker exec etcdclient /TopStor/logqueue.py `basename "$0"` stop $userreq 

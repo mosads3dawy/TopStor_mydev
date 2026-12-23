@@ -1,9 +1,9 @@
 #!/usr/bin/python3
-import sys, os, subprocess, datetime, fcntl
+import sys, os, subprocess, datetime, fcntl, hashlib
 from logqueue import queuethis, initqueue
 from etcdgetpy import etcdget as get
 from sendhost import sendhost
-from time import sleep
+from time import sleep, time
 
 
 _cifslock = None
@@ -107,6 +107,51 @@ def passwordsunlocked(etcdip, resname, ipaddr, vtype, onlymissing=False):
         fcntl.flock(pwlock, fcntl.LOCK_EX)
         setpasswords(etcdip, resname, vtype, onlymissing)
 
+# QC 649 / 15247: a domain share whose join fails (wrong AD admin name or password) was reported as created, the reason
+# was nowhere, and VolumeCheck started the container again and again (one more wrong login at the AD each time).
+JOINFAILTTL = 3600
+
+def joinfile(resname):
+    return '/TopStordata/joinfail.'+resname
+
+def joinhash(keys, args):
+    return hashlib.sha256(repr((keys, list(args[:5]))).encode()).hexdigest()
+
+def joinfailed(resname, keys, args):
+    # True: these shares with this domain data failed the join less than JOINFAILTTL ago: not tried again
+    try:
+        with open(joinfile(resname)) as f:
+            same = f.readline().strip() == joinhash(keys, args)
+        return same and time() - os.path.getmtime(joinfile(resname)) < JOINFAILTTL
+    except OSError:
+        return False
+
+def joinresult(resname, wait=90):
+    for attempt in range(wait//3):
+        res = subprocess.run(['docker','logs',resname],stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+        out = res.stdout.decode(errors='replace')
+        if 'Preauthentication failed' in out or 'not found in Kerberos database' in out:
+            return 'adminpasserror'
+        if res.returncode != 0 or 'sssd is running' in out:
+            return 'other'
+        sleep(3)
+    return 'other'
+
+def checkjoin(resname, keys, args):
+    # False: the join was refused for the admin name / password; the container is removed and the user is told
+    if joinresult(resname) != 'adminpasserror':
+        if os.path.exists(joinfile(resname)):
+            os.remove(joinfile(resname))
+        return True
+    subprocess.run(['docker','rm','-f',resname],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    with open(joinfile(resname),'w') as f:
+        f.write(joinhash(keys, args)+'\n'+' '.join(keys)+'\n')
+    for key in keys:
+        subprocess.run(['docker','exec','etcdclient','/TopStor/logmsg.py','CIFS1041','error','system',key,args[0]],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        with open('/root/domjoin.log','a') as f:
+            f.write(str(datetime.datetime.now())+' '+key+' '+args[0]+' adminpasserror CIFS1041\n')
+    return False
+
 def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsubnet, vtype,*args):
     # QSD5.327: after a take over the activation script and VolumeCheck both start cifs.py for the same address. Each run
     # starts with rm -rf of /TopStordata/smb.<ip> and tempsmb.<ip>, so one run deleted the config of the other and docker
@@ -135,6 +180,10 @@ def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsub
     # QSD5.352 r9b (validator r9 V1): the active records of this address and type that this run starts (stale records
     # included: they are skipped below, but they do not change while the share starts)
     startkeys = volnames(x for x in volsip if x not in notsametype)
+    domainshare = vtype.startswith('CIFS_') and len(args) >= 5
+    if domainshare and joinfailed(resname, startkeys, args):
+        print('the domain join of these shares was refused, not tried again with the same data', resname)
+        return
     cmdline='rm -rf /TopStordata/tempsmb.'+ipaddr
     subprocess.run(cmdline.split(),stdout=subprocess.PIPE)  
     cmdline='rm -rf /TopStordata/smb.'+ipaddr
@@ -219,6 +268,8 @@ def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsub
     if not running:
         print('share container did not stay up after 5 tries, see /root/cifsrun.log', resname)
         droporphan(etcdip, resname, ipaddr, ipsubnet)
+        return
+    if domainshare and not checkjoin(resname, startkeys, args):
         return
     passwordsunlocked(etcdip, resname, ipaddr, vtype)
             
