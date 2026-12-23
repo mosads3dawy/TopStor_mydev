@@ -44,8 +44,10 @@ if [[ $err -ge  4  ]]; then
   docker exec etcdclient /TopStor/logmsg.py Snap1038 error $userreq $DG/$FileS 
 else 
   docker exec etcdclient /TopStor/logmsg.py Snap1039 info $userreq  Hourly.$keep.$min.$every.$stamp $DG/$FileS
-  /pace/etcdput.py $etcd Snapperiod/Hourly/$DG/$FileS/$stamp/$receiver  $min%*/$every%*%*%*%/TopStor/Snapshotnowhost%$DG/$FileS%Hourly.$keep.$min.$every.na%$stamp/$receiver
-  /pace/etcdput.py $leaderip sync/Snapperiod/_____/request/$myhost Snapperiod_$stamp
+  /pace/etcdput.py $leaderip Snapperiod/Hourly/$DG/$FileS/$stamp/$receiver  $min%*/$every%*%*%*%/TopStor/Snapshotnowhost%$DG/$FileS%Hourly.$keep.$min.$every.na%$stamp/$receiver
+  # QSD5.384 (QX-576): a follower files no done-marker, so the leader installs the cron line (only its putcron fires)
+  # and the follower copies the record to its own etcd
+  echo $leader | grep -q $myhost && /pace/etcdput.py $leaderip sync/Snapperiod/_____/request/$myhost Snapperiod_$stamp
   /pace/etcdput.py $leaderip sync/Snapperiod/_____/request Snapperiod_$stamp
 
 #ETCDCTL_API=3 /TopStor/broadcast.py  PeriodManage /TopStor/etctocronlocal.sh 

@@ -42,7 +42,9 @@ else
   docker exec etcdclient /TopStor/logmsg.py Snap1036 info $userreq $Minutely.$keep.$every.na.na.$stamp $DG/$FileS
   echo /pace/etcdput.py $etcd Snapperiod/Minutely/$DG/$FileS/$stamp/$receiver  */$every%*%*%*%*%/TopStor/Snapshotnowhost%$DG/$FileS%Minutely.$keep.$every.na.na%$stamp%$receiver
   /pace/etcdput.py $leaderip Snapperiod/Minutely/$DG/$FileS/$stamp/$receiver  */$every%*%*%*%*%/TopStor/Snapshotnowhost%$DG/$FileS%Minutely.$keep.$every.na.na%$stamp%$receiver
-   /pace/etcdput.py $leaderip sync/Snapperiod/____/request/$leader Snapperiod_$stamp
+   # QSD5.384 (QX-576): a follower files no done-marker, so the leader installs the cron line (only its putcron fires)
+   # and the follower copies the record to its own etcd
+   echo $leader | grep -q $myhost && /pace/etcdput.py $leaderip sync/Snapperiod/____/request/$leader Snapperiod_$stamp
    /pace/etcdput.py $leaderip sync/Snapperiod/____/request Snapperiod_$stamp
 fi;
 fi
