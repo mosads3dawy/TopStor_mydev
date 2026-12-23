@@ -109,7 +109,10 @@ def passwordsunlocked(etcdip, resname, ipaddr, vtype, onlymissing=False):
 
 # QC 649 / 15247: a domain share whose join fails (wrong AD admin name or password) was reported as created, the reason
 # was nowhere, and VolumeCheck started the container again and again (one more wrong login at the AD each time).
-JOINFAILTTL = 3600
+JOINCODES = {'adminpasserror': 'CIFS1041', 'ADservererror': 'CIFS1042', 'ADnameerror': 'CIFS1043'}
+# seconds before the same shares with the same domain data are tried again: a wrong password waits long (account lockout),
+# a server that was not reached may be back soon
+JOINFAILTTL = {'adminpasserror': 3600, 'ADservererror': 300, 'ADnameerror': 300}
 
 def joinfile(resname):
     return '/TopStordata/joinfail.'+resname
@@ -118,38 +121,43 @@ def joinhash(keys, args):
     return hashlib.sha256(repr((keys, list(args[:5]))).encode()).hexdigest()
 
 def joinfailed(resname, keys, args):
-    # True: these shares with this domain data failed the join less than JOINFAILTTL ago: not tried again
+    # True: these shares with this domain data failed the join a short while ago: not tried again yet
     try:
         with open(joinfile(resname)) as f:
-            same = f.readline().strip() == joinhash(keys, args)
-        return same and time() - os.path.getmtime(joinfile(resname)) < JOINFAILTTL
-    except OSError:
+            lines = f.read().split('\n')
+        return lines[0] == joinhash(keys, args) and time() - os.path.getmtime(joinfile(resname)) < JOINFAILTTL[lines[2]]
+    except (OSError, IndexError, KeyError):
         return False
 
-def joinresult(resname, wait=90):
+def joinresult(resname, wait=150):
+    # the status (getdomvolstatus.sh) of a join that gave up, '' when the join succeeded or nothing can be said. The
+    # container runs sssd before the last join step, so 'sssd is running' alone does not mean the join worked.
     for attempt in range(wait//3):
         res = subprocess.run(['docker','logs',resname],stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         out = res.stdout.decode(errors='replace')
-        if 'Preauthentication failed' in out or 'not found in Kerberos database' in out:
-            return 'adminpasserror'
-        if res.returncode != 0 or 'sssd is running' in out:
-            return 'other'
+        if any(x in out for x in ('Failed to join domain', 'Failed to join the domain', "Couldn't join realm", 'No such realm found')):
+            status = subprocess.run(['/TopStor/getdomvolstatus.sh',resname.split('-')[-1],'CIFS_'],stdout=subprocess.PIPE).stdout.decode().split('_result')
+            if len(status) > 1 and status[1] in JOINCODES:
+                return status[1]
+        elif res.returncode != 0 or "Joined '" in out:
+            return ''
         sleep(3)
-    return 'other'
+    return ''
 
 def checkjoin(resname, keys, args):
-    # False: the join was refused for the admin name / password; the container is removed and the user is told
-    if joinresult(resname) != 'adminpasserror':
+    # False: the join failed; the container is removed and the user is told why
+    status = joinresult(resname)
+    if not status:
         if os.path.exists(joinfile(resname)):
             os.remove(joinfile(resname))
         return True
     subprocess.run(['docker','rm','-f',resname],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
     with open(joinfile(resname),'w') as f:
-        f.write(joinhash(keys, args)+'\n'+' '.join(keys)+'\n')
+        f.write(joinhash(keys, args)+'\n'+' '.join(keys)+'\n'+status+'\n')
     for key in keys:
-        subprocess.run(['docker','exec','etcdclient','/TopStor/logmsg.py','CIFS1041','error','system',key,args[0]],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        subprocess.run(['docker','exec','etcdclient','/TopStor/logmsg.py',JOINCODES[status],'error','system',key,args[0]],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         with open('/root/domjoin.log','a') as f:
-            f.write(str(datetime.datetime.now())+' '+key+' '+args[0]+' adminpasserror CIFS1041\n')
+            f.write(str(datetime.datetime.now())+' '+key+' '+args[0]+' '+status+' '+JOINCODES[status]+'\n')
     return False
 
 def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsubnet, vtype,*args):
@@ -182,7 +190,7 @@ def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsub
     startkeys = volnames(x for x in volsip if x not in notsametype)
     domainshare = vtype.startswith('CIFS_') and len(args) >= 5
     if domainshare and joinfailed(resname, startkeys, args):
-        print('the domain join of these shares was refused, not tried again with the same data', resname)
+        print('the domain join of these shares failed, not tried again yet with the same data', resname)
         return
     cmdline='rm -rf /TopStordata/tempsmb.'+ipaddr
     subprocess.run(cmdline.split(),stdout=subprocess.PIPE)  
