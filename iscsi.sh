@@ -11,7 +11,8 @@ ipaddr=`echo $@ | awk '{print $3}'`
 ipsubnet=`echo $@ | awk '{print $4}'`
 vtype=`echo $@ | awk '{print $5}'`
 #docker rm -f $resname
-/TopStor/cmynodeaddr.sh add $ipaddr $ipsubnet    # QSD5.352 (QC 698): locked, checked, retried
+# QSD5.382 (test 3073): the address is not added here any more.  pace/iscsiportal.py (from addzfsvolumeastarget.sh) adds it,
+# and the portal, when the LUNs of the address are mapped
 enpdev='enp0s8'
 portalport=`echo $@ | awk '{print $6}'`
 targetiqn=`echo $@ | awk '{print $7}'`
