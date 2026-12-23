@@ -35,13 +35,8 @@ then
 
 
    docker exec etcdclient /TopStor/logmsg.py Snap1031 info $userreq Weekly.$hr.$min.$every.$keep $DG/$FileS
-echo $leader | grep $myhost
-if [ $? -eq 0 ];
-then
- stamp=`date +%s`;
-else
- stamp=` echo $@ | awk '{print $7}'`;
-fi
+# QSD5.384 (QX-576): the key id is a time stamp on every owner (a follower took $7, the requesting user)
+stamp=`date +%s`;
 crontab -l > $cronthis
 echo $min  $hr "*" "*" $every  /TopStor/putcron.sh /TopStor/etcdput.py $leaderip call/$stamp /TopStor/Snapshotnowhost::$DG/$FileS::Weekly.$keep.$hr.$min.$every::$stamp::$receiver 2>txt/SnapshotnowSystem.txt >> $cronthis
 crontab $cronthis

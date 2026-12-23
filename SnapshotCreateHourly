@@ -33,13 +33,8 @@ then
  	fi
 
 
-echo $leader | grep $myhost
-if [ $? -eq 0 ];
-then
- stamp=`date +%s`;
-else
- stamp=` echo $@ | awk '{print $7}'`;
-fi
+# QSD5.384 (QX-576): the key id is a time stamp on every owner (a follower took $7, the requesting user)
+stamp=`date +%s`;
 crontab -l > $cronthis
 echo $min  "*"/$every "*" "*" "*" /TopStor/putcron.sh /TopStor/etcdput.py $leaderip call/$stamp /TopStor/Snapshotnowhost::$DG/$FileS::Hourly.$keep.$min.$every.na::$stamp::$receiver 2> txt/err.txt >> $cronthis
 crontab $cronthis 2>> $txtres
