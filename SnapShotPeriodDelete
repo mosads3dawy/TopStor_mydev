@@ -23,18 +23,16 @@ then
  	fi
   docker exec etcdclient /TopStor/logqueue.py `basename "$0"` running $userreq 
   docker exec etcdclient /TopStor/logmsg.py Snap1043 info $userreq $periodel
- /bin/crontab -l | grep  "$periodel"
- if [ $? -eq  0  ]; then
-   #was if -ne docker exec etcdclient /TopStor/logmsg.py Snap1044 error $userreq $periodel
- echo Iam here
- /bin/crontab -l | grep -v "$periodel" > /TopStordata/thiscron
+ # QSD5.385 (QX-577): the record in the cluster etcd decides, not this node's crontab (a follower owner may hold no line).
+ # A follower files no done-marker, so it copies the deletion to its own etcd and the leader rebuilds its crontab.
+ if [ -n "$periodel" ] && { /bin/crontab -l | grep -qF "$periodel" || /pace/etcdget.py $leaderip Snapperiod --prefix | grep -qF "/$periodel/"; }; then
+ /bin/crontab -l | grep -vF "$periodel" > /TopStordata/thiscron
  /bin/crontab /TopStordata/thiscron
  /pace/etcddel.py $leaderip Snapperiod $periodel 
  /pace/etcddel.py $leaderip call $periodel 
  stamp=`date +%s`;
- /pace/etcdput.py $leaderip sync/Snapperiod/Del_$periodel/request/$myhost Snapperiod_$stamp
+ echo $leader | grep -q $myhost && /pace/etcdput.py $leaderip sync/Snapperiod/Del_$periodel/request/$myhost Snapperiod_$stamp
  /pace/etcdput.py $leaderip sync/Snapperiod/Del_$periodel/request Snapperiod_$stamp
-# ETCDCTL_API=3 /TopStor/broadcast.py  PeriodManage /TopStor/etctocronlocal.sh 
  docker exec etcdclient /TopStor/logmsg.py Snap1045 info $userreq $periodel
 fi;
 /pace/putzpool.py $leaderip & 
