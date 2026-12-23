@@ -122,6 +122,9 @@ then
   /pace/etcddel.py $etcd usersinfo/$username
   /pace/etcddel.py $etcd users /$username/
   /pace/etcddel.py $etcd usershash/$username
+  # QSD5.381 (QC test 3070): the login record stayed in a follower's own etcd (a node that led before holds one): fapi's
+  # userdel deletes it only on the node that served the call.  Exact key: etcddel.py matches by text.
+  ETCDCTL_API=3 etcdctl --endpoints=http://$etcd:2379 del "login/$username"
   echo s$pullsync | grep pull
   if [ $? -ne 0 ];
   then
