@@ -365,6 +365,33 @@ fi
 echo nameserver 10.11.12.7 >  /root/gitrepo/resolv.conf
 echo starting etcd 
 docker run -itd --rm --name etcd --hostname etcd -v /etc/localtime:/etc/localtime:ro -v /root/gitrepo/resolv.conf:/etc/resolv.conf -p $etcd:2379:2379 -v /TopStor/:/TopStor -v /root/etcddata:/default.etcd --net bridge0 moataznegm/quickstor:etcd
+# F591: a cluster node whose own etcd copy is damaged never starts (the --rm container is gone at once) and the wait below
+# never ends.  After 3 failed starts the data is moved aside (kept, not deleted) and the node gets a new, empty copy that
+# syncall refills from the leader.  Never on the primary: its data is the cluster's own.  A slow etcd that is still running
+# is not a failed start.
+etcdrenewed=0
+if [ $isprimary -ne 1 ];
+then
+	etcdfails=0
+	while true;
+	do
+		sleep 2
+		docker logs etcd 2>&1 | grep -q 'successfully notified init daemon' && break
+		[ -n "`docker ps -q -f name=^etcd$`" ] && continue
+		etcdfails=$((etcdfails+1))
+		echo etcd failed to start, try $etcdfails >> /root/dockerlogs.txt
+		if [ $etcdfails -eq 3 ];
+		then
+			rm -rf /root/etcddata.bad
+			mv /root/etcddata /root/etcddata.bad
+			mkdir -p /root/etcddata
+			etcdrenewed=1
+		fi
+		[ $etcdfails -ge 6 ] && break
+		docker rm -f etcd >/dev/null 2>&1
+		docker run -itd --rm --name etcd --hostname etcd -v /etc/localtime:/etc/localtime:ro -v /root/gitrepo/resolv.conf:/etc/resolv.conf -p $etcd:2379:2379 -v /TopStor/:/TopStor -v /root/etcddata:/default.etcd --net bridge0 moataznegm/quickstor:etcd
+	done
+fi
 
 echo starting etcdclient 
 docker run -itd --rm --name etcdclient --hostname etcdclient -v /etc/localtime:/etc/localtime:ro -v /root/gitrepo/resolv.conf:/etc/resolv.conf --net bridge0 -v /TopStor/:/TopStor -v /pace/:/pace moataznegm/quickstor:etcdclient 
@@ -496,7 +523,8 @@ docker run -itd --rm --privileged \
 	       issync=`/pace/etcdget.py $myclusterip sync initial`initial
 	       /pace/checksyncs.py restetcd $myclusterip $myhost >/dev/null
 	       echo $issync | grep $myhost
-	       if [ $? -eq 0 ];
+	       # F591: a renewed (empty) etcd copy needs the full copy, also on a node the cluster already knows
+	       if [ $? -eq 0 ] && [ $etcdrenewed -eq 0 ];
 	       then
 	       echo syncrequests only
 	       echo row 262 checksync init >> /root/checksync
@@ -510,6 +538,10 @@ docker run -itd --rm --privileged \
 	       echo $checkcluster >> /root/dockerlogs.txt
 	       echo hihi$checkcluster | grep $myclusterip
 	       done
+	       if [ $etcdrenewed -eq 1 ];
+	       then
+	       docker exec etcdclient /TopStor/logmsg.py Partst07 warning system $myhost >/dev/null 2>&1
+	       fi
 #############################3
 	       /TopStor/etcddel.py $etcd pools --prefix 
 	       /TopStor/etcddel.py $etcd sync/pools --prefix 
