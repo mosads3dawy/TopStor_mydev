@@ -1069,6 +1069,17 @@ def share_groups(grps):
   out.append(n)
  return ','.join(out)
 
+def unknown_group(data, grps):
+ # QX-683: share_groups() only checks numeric ids, so a workgroup CIFS share was made (or changed) for a group name that
+ # does not exist.  CIFS only: NFS / iSCSI ignore the field and a domain share names groups of its domain.
+ if str(data.get('type')) != 'CIFS':
+  return None
+ names = set(g[0] for g in getgroups()) | {'NoGroup', EVERYONE}
+ for tok in str(grps).split(','):
+  if tok.strip() and tok.strip() not in names:
+   return tok.strip()
+ return None
+
 def getgroups():
  global leaderip
  groupslst = etcdgetjson(leaderip, 'usersigroup','--prefix') 
@@ -2192,6 +2203,11 @@ def volumecreate(data):
   if grps is None:
    data['error'] = 'invalidgroup'
    return data
+  bad = unknown_group(data, grps)
+  if bad is not None:
+   data['error'] = 'invalidgroup'
+   data['group'] = bad
+   return data
   data['groups'] = only_everyone(grps)
  if 'ISCSI' in data['type']:
   if portalport_bad(data.get('portalport')):
@@ -2579,6 +2595,11 @@ def volumeconfig_do(data):
    grps = share_groups(data['groups'])
    if grps is None:
     data['error'] = 'invalidgroup'
+    return data
+   bad = unknown_group(data, grps)
+   if bad is not None:
+    data['error'] = 'invalidgroup'
+    data['group'] = bad
     return data
    data['groups'] = only_everyone(grps)
   for ele in data:
