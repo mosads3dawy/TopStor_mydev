@@ -1,7 +1,7 @@
 #!/usr/bin/sh
 [ -f /TopStor/flavor.sh ] && . /TopStor/flavor.sh
 fnkillall () {
-process=(`ps -ef | grep $1 | grep -v color | grep -v grep | awk '{print $2}'`)
+process=(`ps -ef | grep $1 | grep -v color | grep -v grep | grep -v 'checksyncs.py syncall' | awk '{print $2}'`)
 for proc in "${process[@]}"; do
  echo proc $proc
  kill -9 $proc 2>/dev/null
@@ -36,8 +36,10 @@ cmdcjobs['retryvolumedeletelooper']="/pace/retryvolumedeletelooper.sh"
 cmdcjobs['selectimportlooper']="/pace/selectimportlooper.sh"
 cmdcjobs['zfstelemetrylooper']="/pace/zfstelemetrylooper.sh"
 
+# A running initial sync (checksyncs.py syncall) is never killed and does not count as alive: a refresh during it left a
+# joining node, or one with a renewed etcd copy, with only the first part of the cluster data (QX-675).
 # alive <name>: processes whose command line holds <name>, zombies and this check itself left out
-alive() { ps -eo stat=,args= | awk -v j="$1" '$1 !~ /^Z/ && index($0, j) && $0 !~ /awk -v j=/' | wc -l; }
+alive() { ps -eo stat=,args= | awk -v j="$1" '$1 !~ /^Z/ && index($0, j) && $0 !~ /awk -v j=/ && !index($0, "checksyncs.py syncall")' | wc -l; }
 
 while true;
 do
