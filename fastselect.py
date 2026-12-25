@@ -88,7 +88,9 @@ def veryfastselect(elements):
     print('diskscat',diskscat)
     print('best disks',allbests) 
     mustincludeset = set(mustinclude.split(',')) 
-    best_disk = allbests[0]
+    # every weight 'inf' = fewer candidates than disks asked: nothing is selected (a short list of one node's disks was
+    # returned before, QC test 10 step 7)
+    best_disk = allbests[0] if minweight < float('inf') else []
     for best in allbests:
         if len(set(best) - mustincludeset) == 0:
             best_disk = []

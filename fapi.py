@@ -1288,6 +1288,12 @@ def hostslost():
   hid += 1
  return jsonify(losthosts)
 
+def _offerable(disks):
+ # the free disks a selection can really take: a disk named in a pending needtoreplace is skipped by fastselect, so it
+ # must not be counted in the offered layouts either (QC test 10 step 7)
+ pending = str(_getleader(leaderip, 'needto', '--prefix'))
+ return dict((name, disk) for name, disk in disks.items() if 'free' not in disk['raid'] or name not in pending)
+
 @app.route('/api/v1/pools/dgsinfo', methods=['GET','POST'])
 @login_required
 @audit_command
@@ -1297,7 +1303,7 @@ def dgsinfo(data):
       return {'response': 'baduser'}
  getalltime()
  dgsinfo = {'raids':allinfo['raids'], 'pools':allinfo['pools'], 'disks':allinfo['disks']}
- dgsinfo['newraid'] = newraids(allinfo['disks'])
+ dgsinfo['newraid'] = newraids(_offerable(allinfo['disks']))
  return jsonify(dgsinfo)
 
 # QSD5.358 (QC 633 QX-034): 'pools/delpool' only queues DGdestroyPool on the owner and answers at once; the pool and its disks
@@ -1376,7 +1382,7 @@ def dgsaddtopool(data):
  getalltime('yes')
  keys = []
  dgsinfo = {'raids':allinfo['raids'], 'pools':allinfo['pools'], 'disks':allinfo['disks']}
- dgsinfo['newraid'] = newraids(allinfo['disks'])
+ dgsinfo['newraid'] = newraids(_offerable(allinfo['disks']))
  if not dgsinfo['newraid'].get(data['redundancy']):
   # QSD5.358: no such layout can be built from the free disks (was a KeyError: 'missing parameter: <redundancy>')
   return jsonify({'response': 'error', 'message': 'no '+str(data['redundancy'])+' layout can be built from the free disks'}), 400
@@ -1393,6 +1399,9 @@ def dgsaddtopool(data):
   same = {'mirror': 'mirror', 'raidz1': 'raid5', 'raidz2': 'raid6', 'raidz3': 'raid6plus'}.get(redlayouts[0], 'mirror')
   lost = 'that disk' if data['redundancy'] == 'single' else 'one of its disks'
   return jsonify({'response': 'error', 'message': 'pool '+str(data['pool'])+' is redundant ('+'+'.join(poollayouts)+'); a '+data['redundancy']+' group has no redundancy and would make the whole pool lose data when '+lost+' fails -- add a '+same+' group instead (accepted for a redundant pool: mirror, raid5, raid6, raid6plus, raid10, raid50, raid60)'}), 400
+ # more than the free disks can give is refused: the largest offer was added instead and answered as success
+ if float(data['useable']) > max(float(x) for x in dgsinfo['newraid'][data['redundancy']]) + 0.1:
+  return jsonify({'response': 'error', 'message': 'not enough free disks for '+str(data['useable'])+' of '+str(data['redundancy'])}), 400
  if data['useable'] not in dgsinfo['newraid'][data['redundancy']]:
   keys = list(dgsinfo['newraid'][data['redundancy']].keys())
   keys.append(float(data['useable']))
@@ -1407,17 +1416,17 @@ def dgsaddtopool(data):
  elif 'raid10' in data['redundancy']:
   bestdisks = selectraid10(leaderip,disks,allinfo['disks'],data['pool'])
   if len(bestdisks) < 1:
-    return jsonify(data)
+    return jsonify({'response': 'error', 'message': 'not enough free disks for this group'}), 400
   selecteddisks = bestdisks.split(',')
  elif 'raid50' in data['redundancy']:
   bestdisks = selectraid50(leaderip,disks,allinfo['disks'],data['pool'])
   if len(bestdisks) < 1:
-    return jsonify(data)
+    return jsonify({'response': 'error', 'message': 'not enough free disks for this group'}), 400
   selecteddisks = bestdisks.split(',')
  elif 'raid60' in data['redundancy']:
   bestdisks = selectraid60(leaderip,disks,allinfo['disks'],data['pool'])
   if len(bestdisks) < 1:
-    return jsonify(data)
+    return jsonify({'response': 'error', 'message': 'not enough free disks for this group'}), 400
   selecteddisks = bestdisks.split(',')
  else:
   print('#########################')
@@ -1427,7 +1436,7 @@ def dgsaddtopool(data):
   print('bestdisks',bestdisks)
   print('#########################')
   if len(bestdisks) < 1:
-    return jsonify(data)
+    return jsonify({'response': 'error', 'message': 'not enough free disks for this group'}), 400
   selecteddisks = bestdisks.split(',')
  data['owner'] = allinfo['pools'][data['pool']]['host']
  ownerip = allinfo['hosts'][data['owner']]['ipaddress']
@@ -1557,7 +1566,7 @@ def dgsnewpool(data):
     else:
         keys = []
         dgsinfo = {'raids':allinfo['raids'], 'pools':allinfo['pools'], 'disks':allinfo['disks']}
-        dgsinfo['newraid'] = newraids(allinfo['disks'])
+        dgsinfo['newraid'] = newraids(_offerable(allinfo['disks']))
 
         if not dgsinfo['newraid'].get(data['redundancy']):
             # QSD5.358: no such layout can be built from the free disks (was a KeyError: 'missing parameter: <redundancy>')
