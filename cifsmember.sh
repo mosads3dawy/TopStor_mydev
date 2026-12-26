@@ -105,10 +105,12 @@ fi
  echo -e ' cat /etc/samba/smb.conf | grep' "'\[private\]'" >> /etc/smb${vol}.sh
  echo -e ' if [ $? -eq 0 ];\nthen' >> /etc/smb${vol}.sh
  echo -e '  cat /etc/samba/smb.conf | grep' "'\[home\]'" >> /etc/smb${vol}.sh
- echo -e '  if [ $? -eq 0 ];\nthen\nnotyet=0\nfi\nfi\nfi\ndone' >> /etc/smb${vol}.sh
+ # QC 457: the sections appear before the entrypoint has finished (join, stop samba, exec supervisord): wait for
+ # supervisord's smbd, else our restart leaves an smbd that makes supervisord give up (no SMB server at all)
+ echo -e '  if [ $? -eq 0 ];\nthen\nnotyet=0\nfi\nfi\nfi\nsupervisorctl status smbd | grep -q RUNNING || notyet=1\ntries=$((tries+1))\n[ $tries -ge 100 ] && notyet=0\ndone' >> /etc/smb${vol}.sh
  echo  "sed -i -e '51,1000d' /etc/samba/smb.conf"  >> /etc/smb${vol}.sh
  echo  "cat /etc/smb.conf >> /etc/samba/smb.conf"  >> /etc/smb${vol}.sh
- echo  "service samba --full-restart"  >> /etc/smb${vol}.sh
+ echo  "supervisorctl restart nmbd smbd"  >> /etc/smb${vol}.sh
  chmod +w /etc/smb${vol}.sh
  sync
  cp /etc/resolv.conf /TopStordata/ 
