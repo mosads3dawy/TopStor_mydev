@@ -59,9 +59,9 @@ else
  	echo -e '  cat /etc/samba/smb.conf | grep' "'\[home\]'" >> /etc/smb${membername}.sh
  	# QC 457: the sections appear before the entrypoint has finished (join, stop samba, exec supervisord): wait for
  	# supervisord's smbd, else our restart leaves an smbd that makes supervisord give up (no SMB server at all)
- 	echo -e '  if [ $? -eq 0 ];\nthen\nnotyet=0\nfi\nfi\nfi\nsupervisorctl status smbd | grep -q RUNNING || notyet=1\ntries=$((tries+1))\n[ $tries -ge 100 ] && notyet=0\ndone' >> /etc/smb${membername}.sh
+ 	echo -e '  if [ $? -eq 0 ];\nthen\nnotyet=0\nfi\nfi\nfi\n{ grep -q supervisord /proc/1/cmdline && pidof smbd >/dev/null; } || notyet=1\ntries=$((tries+1))\n[ $tries -ge 100 ] && notyet=0\ndone\nsleep 5' >> /etc/smb${membername}.sh
 	echo -e "cat /hostetc/smbmember.conf_$membername > /etc/samba/smb.conf" >> /etc/smb${membername}.sh
- 	echo  "supervisorctl restart nmbd smbd"  >> /etc/smb${membername}.sh
+ 	echo  "kill -HUP 1"  >> /etc/smb${membername}.sh
  	chmod +w /etc/smb${membername}.sh
 	myhost=`hostname`	
     	myclusterip=`docker exec etcdclient /TopStor/etcdgetlocal.py leaderip`
