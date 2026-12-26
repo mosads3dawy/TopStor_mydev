@@ -19,13 +19,17 @@ nodeloc = ''
 replitype = 'Receiver'
 isitopen = 'closed'
 
+# QSD5.401 (QC 625): every command sent to the partner notices a dead peer. Without these options an ssh started just before
+# the partner node lost power waited for TCP keepalive (about 2 hours) and every later scheduled snapshot queued behind it.
+SSHCMD = 'ssh -oConnectTimeout=10 -oServerAliveInterval=15 -oServerAliveCountMax=4'
+
 def oldgetnodeloc(receiver,ownerip='ssh'):
     cmd = 'ps -ef'
     receiverconn = subprocess.run(cmd.split(' '),stdout=subprocess.PIPE).stdout.decode().split('\n')
     try:
         receiverconn = [ rec for rec in receiverconn if {'ssh'+receiver,'Rremote',ownerip}.issubset(rec) ][0].split('ssh')[1].split('-N')[0]
         host = receiverconn.split('/')[-1]
-        return 'ssh'+receiverconn+host
+        return SSHCMD+receiverconn+host
     except:
         return 'not available'
 def getnodeloc(receiver):
@@ -36,7 +40,7 @@ def getnodeloc(receiver):
     receiverconn = [ rec for rec in receiverconn if 'ssh'+receiver in rec and 'Rremote' in rec ][0].split('ssh')[1].split('-N')[0]
     host = receiverconn.split('/')[-1]
     
-    return 'ssh'+receiverconn+host
+    return SSHCMD+receiverconn+host
 
 def dosync(sync,  *args):
   global leaderip, leader
@@ -78,7 +82,7 @@ def createnodeloc(receiver, cmd, userreq="system"):
  cmdline = 'ps -ef'
  result = subprocess.run(cmdline.split(),stdout=subprocess.PIPE).stdout.decode('utf-8').split('\n')
  tunnelport = [port for port in result if 'ssh'+receiver in port and 'Lremote' in port][0].split(leaderip+':')[1].split(':')[0]
- nodeloc = 'ssh'+[port for port in result if 'ssh'+receiver in port and 'Lremote' in port][0].split('ssh')[1].split('-N')[0]
+ nodeloc = SSHCMD+[port for port in result if 'ssh'+receiver in port and 'Lremote' in port][0].split('ssh')[1].split('-N')[0]
  remoteip = nodeloc.split('/')[-1]
  nodeloc = nodeloc + remoteip
  return nodeloc
