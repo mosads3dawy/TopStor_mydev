@@ -36,7 +36,9 @@ def control(*argv):
     error = str(result.stderr.decode()).replace('\n\n','\n').split('\n')
     error = [i for i in error if i] 
     initlog(leaderip,myhost)
-    if (not error or error[0] == ''):
+    # QC 634 (QSD5.408): the exit code decides: 'zpool online' of a disk that is no longer in the pool (the spare logic
+    # had replaced it) exits 1 and prints nothing, and was logged as a success
+    if result.returncode == 0:
         if (action == 'offline'):
             sendlog('Dist8', 'info', user, disk)
         else:
@@ -50,6 +52,11 @@ def control(*argv):
             dosync('offlinethis_', 'sync/offlinethis/add/request','offlinethis_'+stampit)
         else:
             sendlog('Dist11', 'error', user, disk)
+            # a disk that left the pool cannot be onlined any more; a kept offlinethis would silently block later offlines
+            status = subprocess.run(['zpool', 'status', pool], capture_output=True)
+            if status.returncode == 0 and disk not in status.stdout.decode(errors='replace'):
+                dels(leaderip,'offlinethis/'+pool,disk)
+                dosync('offlinethis_', 'sync/offlinethis/add/request','offlinethis_'+stampit)
     
 if __name__=='__main__':
     with open('/root/actionOnDisk','w') as f:
