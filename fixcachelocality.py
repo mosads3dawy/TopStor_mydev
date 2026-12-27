@@ -18,6 +18,7 @@
 #                                                       when the old cache disk has no /dev/disk/by-id link any more)
 #   fixcachelocality.py rmdead <pool>                   remove every UNAVAIL/REMOVED/FAULTED cache vdev (updatecache)
 import sys
+from time import sleep
 import json
 import subprocess
 
@@ -197,9 +198,15 @@ def main():
 
     from allphysicalinfo import getall, initallphy
     initallphy(leaderip)
-    info = getall(leaderip)
-
-    pool_data = info['pools'].get(pool)
+    # QC 631 (QSD5.407): this runs right after the import, before the cluster info lists the pool (or lists it under
+    # this node).  It gave up then and nothing ran it again, so the dead node's cache stayed.  Wait for the info.
+    pool_data = None
+    for attempt in range(60):
+        info = getall(leaderip)
+        pool_data = info['pools'].get(pool)
+        if pool_data and pool_data.get('host') == myhost and pool_data.get('raids'):
+            break
+        sleep(5)
     if not pool_data:
         print(f"fixcachelocality: pool {pool} not found in the cluster info, nothing done")
         return
