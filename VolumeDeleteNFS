@@ -48,11 +48,22 @@ then
  # script above) delete this volume's records, call keys and lines, anchored on /<pool>/<volume>/; its substring match took
  # the records and lines of every volume whose full name contains this one (vol_123, xvol_12 when vol_12 goes).
  echo /sbin/zfs destroy -rf $pDG/$volname 
- /sbin/zfs unmount -f $pDG/$volname 
- /sbin/zfs destroy -rf $pDG/$volname 
- if [ $? -ne 0  ]; then
+ # QSD5.409 (test 646 step 6211): the kernel NFS server of the share container can outlive 'docker rm -f' ("did not receive
+ # an exit event"): one destroy attempt then failed (dataset is busy) and left the dataset and the volume behind.  Tried
+ # again up to 24 times, 5 s apart; when it still fails the delete is queued for retryvolumedelete.sh, as for CIFS.
+ destroyrc=1
+ for try in `seq 1 24`; do
+  /sbin/zfs unmount -f $pDG/$volname 2>/dev/null
+  /sbin/zfs destroy -rf $pDG/$volname && { destroyrc=0; break; }
+  echo "`date +%T` destroy of $pDG/$volname failed (try $try)" >> /root/volbusyfree
+  [ $try -eq 24 ] && break
+  [ -n "$ipaddr" ] && docker rm -f $vtype-$ipaddr >/dev/null 2>&1
+  sleep 5
+ done
+ if [ $destroyrc -ne 0  ]; then
+   ETCDCTL_API=3 /pace/etcdput.py $leaderip cVolToDelete/$myhost "$pDG|$volname|$userreq|$(basename "$0")"
    docker exec etcdclient /TopStor/logmsg.py NFS1001 error $userreq $volname
-   echo /sbin/zfs destroy -rf $pDG/$volname >/root/errorVolumeDeleteCIFS
+   echo /sbin/zfs destroy -rf $pDG/$volname >/root/errorVolumeDeleteNFS
    docker exec etcdclient /TopStor/logqueue.py `basename "$0"` stop $userreq
    exit
  fi
