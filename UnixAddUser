@@ -15,6 +15,7 @@ homePool=`echo $@ | awk '{print $3}'`;
 usergroups=`echo $@ | awk  '{print $4}'`;
 grps=`echo $grpusers | sed 's/groups//g' | sed 's/\,/ /g'`
 userpass=`echo $@ | awk '{print $5}'`;
+srchash=''
 size=`echo $@ | awk '{print $6}'`;
 HomeAddr=`echo $@  | awk '{print $7}' `;
 HomeSubnet=`echo $@  | awk '{print $8}'`;
@@ -30,6 +31,7 @@ then
 	usergd=`echo $@  | awk '{print $11}'`;
 	active=`echo $@  | awk '{print $12}'`;
 	permis=`echo $@  | awk '{print $13}'`;
+	srchash=$userpass     # QSD5.424 (QC 678 step 6387): a pulled copy keeps the leader's stored value
 	userpass=`/TopStor/decthis.sh $username $userpass | awk -F'_result' '{print $2}'`
 	userreq=`echo $@  | awk '{print $14}'`;
 else
@@ -109,6 +111,7 @@ then
  userdel -f  $username
  #pas=`echo $userpass | openssl enc -e -base64 -aes-256-ctr -nopad -nosalt -k '#skMe22'$username`
  pas=`/TopStor/encthis.sh $username $userpass | awk -F'_result' '{print $2}'` 
+ [ -n "$srchash" ] && pas=$srchash     # (not encrypted again: a new salt made usershash/ differ from the leader's)
  homebase='-b /NoHome -M'
  groupdel $username
  echo $homePool | grep 'NoHome'
