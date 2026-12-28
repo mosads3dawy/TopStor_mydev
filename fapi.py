@@ -792,6 +792,16 @@ def _guard_before():
         v = args.get(k)
         if v is None or (k in NONEMPTY_KEYS and not str(v).strip()):
             return _err('missing parameter: '+k)
+    if path == '/api/v1/volumes/snapshots/create':
+        # QSD5.418 (QC 663 step 6): every=0/-1 and keep=0/abc were accepted and silently turned into 1 by the scripts.
+        # (Weekly's 'every' is the day name; its values are not numbers.)
+        limits = {'Minutely': {'every': (1, 99999), 'keep': (1, 99999)},
+                  'Hourly': {'every': (1, 99999), 'keep': (1, 99999), 'sminute': (0, 59)},
+                  'Weekly': {'keep': (1, 99999)}}.get(args.get('snapsel'), {})
+        for k, (low, high) in limits.items():
+            v = str(args.get(k)).strip()
+            if not re.fullmatch('[0-9]{1,5}', v) or not low <= int(v) <= high:
+                return _err('invalid value for parameter: '+k)
     for k, pat in NUMERIC_KEYS.items():
         v = args.get(k)
         if v not in (None, '') and not re.fullmatch(pat, str(v).strip()):
