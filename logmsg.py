@@ -24,6 +24,18 @@ def sendlog(*args):
  for arg in args:
   z.append(arg)
  knowninfo=get(leaderip, 'known','--prefix')
+ # QSD5.423 (QC 677 step 6382): every node keeps its own log file and the standby got no rows ('known/' is empty on a
+ # formed cluster), so the history was gone after a leader change.  Send each row to the ready followers too.
+ try:
+  lead=str(get(leaderip, 'leader')[0])
+  sent=[str(k[1]) for k in knowninfo]+[leaderip]
+  knowninfo=list(knowninfo)
+  for k in get(leaderip, 'ready','--prefix'):
+   if str(k[0]).startswith('ready/') and str(k[0]).split('/')[1] != lead and str(k[1]) not in sent:
+    knowninfo.append(k)
+    sent.append(str(k[1]))
+ except Exception as e:
+  print('sendlog: the ready nodes could not be read:', repr(e)[:120])
  for k in knowninfo:
   knowns.append(k[1])
  msg={'req': 'msg2', 'reply':z}
