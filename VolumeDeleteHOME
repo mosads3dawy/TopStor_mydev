@@ -97,6 +97,11 @@ then
  fi
  docker exec etcdclient /TopStor/logmsg.py NFS1002 info $userreq $pDG/$volname
  docker exec etcdclient /TopStor/logqueue.py `basename "$0"` stop $userreq
+ # QSD5.424 (QC 678 step 6388): asked again now that the record is removed.  The request above can be served while the
+ # record is still on the leader, and the follower then kept the deleted volume's key for good.
+ stamp=`date +%s%N`
+ ETCDCTL_API=3 /pace/etcdput.py $leaderip sync/volumes/${pDG}_$name/request volumes_$stamp
+ ETCDCTL_API=3 /pace/etcdput.py $leaderip sync/volumes/${pDG}_$name/request/$leader volumes_$stamp
 fi
  docker exec etcdclient /TopStor/etcdputlocal.py dirty/volume 0
  docker exec etcdclient /TopStor/logqueue.py `basename "$0"` stop $userreq
