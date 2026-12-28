@@ -2,6 +2,9 @@
 # QSD5.337: user/group scripts run one at a time (several Add User clicks in a row ran useradd/userdel in parallel and lost users);
 # a nested call (UnixChangeGroup -> UnixChangeUser, UnixAddUser -> ...) inherits TS_USRLOCK and does not lock again
 if [ -z "$TS_USRLOCK" ] && command -v flock >/dev/null 2>&1; then export TS_USRLOCK=1; exec flock -w 900 /tmp/topstor-users.lock "$0" "$@"; fi
+# QSD5.420 (QC 671 step 3): the information rows and the 'running' task mark are sent while the script goes on (each
+# docker exec took 0.5-0.9 s, most of the time of a user or group change); all of them are waited for before the end.
+trap wait EXIT
 echo $@ > /root/unixchangeuser
 export ETCDCTL_API=3
 cd /TopStor
@@ -56,7 +59,7 @@ privilege="Box_Users";
 contrun=`./privthis.sh $privilege $userreq`;
 if [[ $contrun == 'true' ]];
 then
-	docker exec etcdclient /TopStor/logqueue.py `basename "$0"` running $userreq 
+	docker exec etcdclient /TopStor/logqueue.py `basename "$0"` running $userreq &
 	myhost=`docker exec etcdclient /TopStor/etcdgetlocal.py clusternode`
 	myhostip=`docker exec etcdclient /TopStor/etcdgetlocal.py clusternodeip`
 	leader=`docker exec etcdclient /TopStor/etcdgetlocal.py leader`
@@ -71,6 +74,7 @@ then
  id $username
  if [ $? -ne 0 ];
  then
+	wait
 	docker exec etcdclient /TopStor/logqueue.py `basename "$0"` finish $userreq 
 	exit 
  fi
@@ -80,7 +84,7 @@ then
  	echo s$pullsync | grep pull 
  	if [ $? -ne 0 ];
  	then
-  		docker exec etcdclient /TopStor/logmsg.py Unst1024 info $userreq $username
+  		docker exec etcdclient /TopStor/logmsg.py Unst1024 info $userreq $username &
 	fi
  fi
  echo $username | grep NoUser
@@ -207,7 +211,7 @@ then
 	echo s$pullsync | grep pull 
  	if [ $? -ne 0 ];
  	then
-  		docker exec etcdclient /TopStor/logmsg.py Unsu1024 info $userreq $username
+  		docker exec etcdclient /TopStor/logmsg.py Unsu1024 info $userreq $username &
 	fi
  fi
  echo dddddddddddddddddddddddddd $leader, $myhost
@@ -226,5 +230,6 @@ then
 	/TopStor/etcdput.py $etcd sync/UsrChange/$params/request/$myhost UsrChange_${username}_$stamp
 	/TopStor/etcdput.py $etcd sync/UsrChange/$params/request UsrChange_${username}_$stamp
  fi
+ wait
  docker exec etcdclient /TopStor/logqueue.py `basename "$0"` finish $userreq 
 fi

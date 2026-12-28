@@ -2,6 +2,9 @@
 # QSD5.337: user/group scripts run one at a time (several Add User clicks in a row ran useradd/userdel in parallel and lost users);
 # a nested call (UnixChangeGroup -> UnixChangeUser, UnixAddUser -> ...) inherits TS_USRLOCK and does not lock again
 if [ -z "$TS_USRLOCK" ] && command -v flock >/dev/null 2>&1; then export TS_USRLOCK=1; exec flock -w 900 /tmp/topstor-users.lock "$0" "$@"; fi
+# QSD5.420 (QC 671 step 3): the information rows and the 'running' task mark are sent while the script goes on (each
+# docker exec took 0.5-0.9 s, most of the time of a user or group change); all of them are waited for before the end.
+trap wait EXIT
 echo $@ > /root/unixchangegroup
 export ETCDCTL_API=3
 cd /TopStor
@@ -45,11 +48,11 @@ then
  then
 	exit
  fi
- docker exec etcdclient /TopStor/logqueue.py `basename "$0"` running $userreq 
+ docker exec etcdclient /TopStor/logqueue.py `basename "$0"` running $userreq &
  echo s$pullsync | grep pull
  if [ $? -ne 0 ]
  then
- 	docker exec etcdclient /TopStor/logmsg.py Unst1025 info $userreq $groupname
+ 	docker exec etcdclient /TopStor/logmsg.py Unst1025 info $userreq $groupname &
  fi
  echo $groupusers | grep NoUser
  nousernow=$?
@@ -130,7 +133,7 @@ then
  echo s$pullsync | grep pull
  if [ $? -ne 0 ]
  then
- 	docker exec etcdclient /TopStor/logmsg.py Unsu1025 info $userreq $groupname
+ 	docker exec etcdclient /TopStor/logmsg.py Unsu1025 info $userreq $groupname &
  fi
  echo ${ischange}$leader | grep change$myhost
  if [ $? -eq 0 ];
@@ -142,5 +145,6 @@ then
   /pace/etcdput.py $etcd sync/GrpChange/$params/request/$myhost GrpChange_${groupname}_$stamp
   /pace/etcdput.py $etcd sync/GrpChange/$params/request GrpChange_${groupname}_$stamp
  fi
+ wait
  docker exec etcdclient /TopStor/logqueue.py `basename "$0"` finish $userreq 
 fi

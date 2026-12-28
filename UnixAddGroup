@@ -1,4 +1,7 @@
 #!/bin/sh
+# QSD5.420 (QC 671 step 3): the information rows and the 'running' task mark are sent while the script goes on (each
+# docker exec took 0.5-0.9 s, most of the time of a user or group change); all of them are waited for before the end.
+trap wait EXIT
 echo $@ > /root/unixaddgrp
 export ETCDCTL_API=3
 cd /TopStor
@@ -21,7 +24,7 @@ contrun=`./privthis.sh $privilege $userreq`;
 if [[ $contrun == 'true' ]]
 then
 
-	docker exec etcdclient /TopStor/logqueue.py `basename "$0"` running $userreq
+	docker exec etcdclient /TopStor/logqueue.py `basename "$0"` running $userreq &
 	myhost=`docker exec etcdclient /TopStor/etcdgetlocal.py clusternode`
 	myhostip=`docker exec etcdclient /TopStor/etcdgetlocal.py clusternodeip`
 	leader=`docker exec etcdclient /TopStor/etcdgetlocal.py leader`
@@ -29,7 +32,7 @@ echo 2222222222222222222222222222222222222222222222
  echo s$pullsync | grep pull
  if [ $? -eq 0 ]
  then
- 	docker exec etcdclient /TopStor/logmsg.py Unlin1118 info $userreq $username
+ 	docker exec etcdclient /TopStor/logmsg.py Unlin1118 info $userreq $username &
  fi
  echo $leader | grep $myhost
  if [ $? -ne 0 ];
@@ -52,6 +55,7 @@ echo 2222222222222222222222222222222222222222222222
  			then
  				echo UnixAddGroup: group "$username" rejected: it is reserved or a system account/group on this node
  				docker exec etcdclient /TopStor/logmsg.py Unlin1027rs error $userreq `echo "$username" | cut -c1-32 | tr -c 'A-Za-z0-9.\n-' '.'`
+ 				wait
  				docker exec etcdclient /TopStor/logqueue.py `basename "$0"` finish $userreq
  				exit 1
  			fi
@@ -59,6 +63,7 @@ echo 2222222222222222222222222222222222222222222222
  			if [ $? -eq 0 ];
  			then
   				docker exec etcdclient /TopStor/logmsg.py Unlin1021gv warning $userreq $username
+  				wait
   				docker exec etcdclient /TopStor/logqueue.py `basename "$0"` finish $userreq
   				exit
  			fi
@@ -66,6 +71,7 @@ echo 2222222222222222222222222222222222222222222222
                         if [ $? -eq 0 ];
                         then
                                 docker exec etcdclient /TopStor/logmsg.py Unlin1021uu warning $userreq $username
+                                wait
                                 docker exec etcdclient /TopStor/logqueue.py `basename "$0"` finish $userreq 
                                 exit
                         fi
@@ -106,7 +112,7 @@ echo 2222222222222222222222222222222222222222222222
   echo s$pullsync | grep pull
   if [ $? -eq 0 ]
   then
-  	docker exec etcdclient /TopStor/logmsg.py Unlin1122 info $userreq $username
+  	docker exec etcdclient /TopStor/logmsg.py Unlin1122 info $userreq $username &
   fi
  fi 
  ln -f /etc/passwd  /opt/passwds/passwd
@@ -122,5 +128,6 @@ echo 2222222222222222222222222222222222222222222222
 	/pace/etcdput.py $etcd sync/group/$params/request/$myhost group_${username}_$stamp
 	/pace/etcdput.py $etcd sync/group/$params/request group_${username}_$stamp
  fi
+ wait
  docker exec etcdclient /TopStor/logqueue.py `basename "$0"` finish $userreq
 fi
