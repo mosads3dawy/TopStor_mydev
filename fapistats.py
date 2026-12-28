@@ -10,7 +10,10 @@ def volumes(voldict):
  global vollisting
  for vol in voldict:
   for vollist in vollisting:
-   voldict[vol][vollist] = levelthis(voldict[vol][vollist])
+   # QSD5.415 (QC 658 step 4): getall() already gives numbers in GB; converting them again divided them by 2^30, so
+   # used never visibly grew.  Only a value still carrying its unit is converted.
+   if not isinstance(voldict[vol][vollist], (int, float)):
+    voldict[vol][vollist] = levelthis(voldict[vol][vollist])
  return voldict
 
 def cpuperf(leaderip):
