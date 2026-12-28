@@ -31,6 +31,14 @@ then
 else
  docker exec etcdclient /TopStor/logmsg.py Snap1026 info $userreq $name 
 fi
+# QSD5.416 (QC 660 step 5): a manual snapshot's short name is unique on its volume (stored as <name>.<epoch>, so zfs
+# itself accepted the same name again).  Replication runs (a receiver) keep their repeating names.
+if echo $receiver | grep -q NoReceiver && zfs list -H -t snapshot -o name $pool/$vol 2>/dev/null |
+   awk -F@ -v n="$name" '{s=$2; sub(/\.[0-9]+$/,"",s); if (s==n) f=1} END {exit !f}'; then
+ docker exec etcdclient /TopStor/logmsg.py Snap1047 error $userreq $name
+ docker exec etcdclient /TopStor/logqueue.py `basename "$0"` stop system
+ exit 1
+fi
 zfs snapshot $snapshot 
 if [ $? -ne 0  ]; then
       echo failed

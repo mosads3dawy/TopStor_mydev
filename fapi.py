@@ -2157,6 +2157,13 @@ def volumesnapshotscreate(data):
  print(logsafe(data))
  print(mask_text(datastr, _request_secrets(data)))
  print('###########################')
+ # QSD5.416 (QC 660 step 5): say at once that the volume already has a manual snapshot of this name (SnapshotnowOnce
+ # refuses it too, for one the cluster info does not list yet)
+ if data['snapsel'] == 'Once' and 'receiver' not in data:
+  names = allinfo['volumes'].get(data['volume'], {}).get('snapshots', [])
+  if any(str(x).split('@')[-1].rsplit('.', 1)[0] == data['name'] for x in names):
+   logmsg.sendlog('Snap1047','error','system',data['name'])
+   return {'response': data.get('response'), 'error': 'duplicatesnapshotname'}
  cmndstring = '/TopStor/SnapshotCreate'+datastr+' '+data['user']
  postchange(cmndstring,data['owner'])
 # z= cmndstring.split(' ')
