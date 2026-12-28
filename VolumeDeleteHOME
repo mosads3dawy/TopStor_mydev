@@ -7,6 +7,7 @@ leaderip=`echo $@ | awk '{print $1}'`;
 pDG=`echo $@ | awk '{print $2}'`;
 pro=`echo $@ | awk '{print $4}'`;
 userreq=` echo $@ | awk '{print $5}'`;
+why=`echo $@ | awk '{print $6}'`;   # 'userdel': the user goes too (fapi userdel)
 DG=$pDG; name=$volname;   # the dataset of the volume (it was the text "pDG/" - the address and type lookups below found nothing, the share container kept the dataset busy)
 privilege=$pro;
 contrun=`./privthis.sh $privilege $userreq`;
@@ -82,6 +83,17 @@ then
  if [ -n "$short" ] && [ -n "$uinfo" ] && [ "$uinfo" != '_1' ] && ! echo "$uinfo" | grep -Eq '^[0-9]+:[0-9]+:'; then
   /pace/etcddel.py $leaderip usersinfo/$short
   echo "usersinfo/$short ($uinfo) removed with the home $pDG/$volname" >> /root/volumedeletehome
+ fi
+ # QSD5.414 (QC 655 step 5, verdict-6265): the home of a user who stays is gone, so the user record goes back to NoHome.
+ # It kept naming the pool: the Users page showed a home with a quota and no new home could be given.  Not for a user
+ # delete: UnixDelUser removes the record, a write from here could bring it back.
+ if [ "$why" != 'userdel' ] && echo "$uinfo" | grep -Eq "^[0-9]+:[0-9]+:/$pDG/$short/"; then
+  /pace/etcdput.py $leaderip usersinfo/$short "`echo "$uinfo" | sed "s|:/$pDG/$short/|:/NoHome/$short/|"`"
+  usermod -d /NoHome/$short $short
+  syncstamp=`date +%s`
+  /pace/etcdput.py $leaderip sync/priv/$short/request priv_${short}_$syncstamp
+  /pace/etcdput.py $leaderip sync/priv/$short/request/$leader priv_${short}_$syncstamp
+  echo "usersinfo/$short set to NoHome with the delete of $pDG/$volname" >> /root/volumedeletehome
  fi
  docker exec etcdclient /TopStor/logmsg.py NFS1002 info $userreq $pDG/$volname
  docker exec etcdclient /TopStor/logqueue.py `basename "$0"` stop $userreq

@@ -3039,7 +3039,7 @@ def userdel(data):
      getalltime()
      for volname, vol in list(allinfo['volumes'].items()):
       if vol.get('prot') in ('HOME', 'HOMEE') and volname.rsplit('_',1)[0] == data.get('name'):
-       postchange('/TopStor/VolumeDeleteHOME '+leaderip+' '+vol['pool']+' '+volname+' HOME '+data['user'], vol['host'])
+       postchange('/TopStor/VolumeDeleteHOME '+leaderip+' '+vol['pool']+' '+volname+' HOME '+data['user']+' userdel', vol['host'])
  else:
     return TenantDelUser(data)
  return data
