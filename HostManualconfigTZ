@@ -8,8 +8,10 @@ myhost=`echo $@ | awk '{print $3}'`
 myip=`echo $@ | awk '{print $4}'`
 dev='enp0s8'
 txtres='/TopStordata/'`basename $0`'.txt'
-echo ./etcdget.py $myip tz/$leader
-fulltz=`./etcdget.py $myip tz/$leader` 
+# QSD5.421 (QC 672 step 1): read the new zone from the leader; a follower's own etcd does not get tz/ before this runs,
+# so it re-applied its old zone
+echo ./etcdget.py $leaderip tz/$leader
+fulltz=`./etcdget.py $leaderip tz/$leader` 
 echo fulltz = $fulltz
 tz=`echo $fulltz | awk -F'%' '{print $1}' `
 echo tz=$tz
@@ -39,3 +41,14 @@ then
   	./etcdput.py $leaderip sync/teezee/_____/request/$leader teezee_$stamp
 
 fi
+
+# QSD5.421: a container keeps the zone file it was started with (/etc/localtime is mounted), so log rows kept the old
+# time.  Restart the ones that write them; etcdclient only holds a shell, flask asks the users to log in again.
+for c in etcdclient flask
+do
+ inside=`docker exec $c date +%z 2>/dev/null`
+ if [ -n "$inside" ] && [ "$inside" != "`date +%z`" ];
+ then
+  docker restart $c
+ fi
+done
