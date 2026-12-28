@@ -3762,3 +3762,5 @@ Requested by the front-end developer (UI side built in QSD5.307). Released on to
 **QSD5.387 (QC 3091 / 15248):** an unreachable AD server or a wrong AD name is told too: `CIFS1042` / `CIFS1043` (status from `getdomvolstatus.sh`). The join check waits for `Joined '` or a failed-join line (`sssd is running` appears before the last join step). Retry after 5 minutes (wrong password: one hour). `pace/VolumeCheck.py` `cleanfailed()` leaves a container whose address lock `cifs.py` holds.
 
 **QSD5.410 (QC 649 / 6225):** after a failed domain join the share container was removed but its address stayed on the node. `cifs.py` `checkjoin()` now releases it with `rmvoladdr.sh`, which accepts a list of datasets to ignore (the failed shares). The share records stay.
+
+**QSD5.410 (QC 649 / 6226):** `CIFS1033` wrote `volume :.`, which is not a placeholder, so the share name was shown as the host name that failed to resolve. The template now names the share and the AD server.
