@@ -144,7 +144,7 @@ def joinresult(resname, wait=150):
         sleep(3)
     return ''
 
-def checkjoin(resname, keys, args):
+def checkjoin(resname, keys, args, ipaddr, ipsubnet):
     # False: the join failed; the container is removed and the user is told why
     status = joinresult(resname)
     if not status:
@@ -152,6 +152,9 @@ def checkjoin(resname, keys, args):
             os.remove(joinfile(resname))
         return True
     subprocess.run(['docker','rm','-f',resname],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    # QSD5.410 (QC 649 / 6225): nothing serves the address, so it is taken off this node.  The failed shares' own datasets
+    # still name it (the records stay, to be corrected or deleted), so they do not count as users of the address.
+    subprocess.run(['/TopStor/rmvoladdr.sh',ipaddr,str(ipsubnet),','.join(keys)],stdout=subprocess.PIPE)
     with open(joinfile(resname),'w') as f:
         f.write(joinhash(keys, args)+'\n'+' '.join(keys)+'\n'+status+'\n')
     for key in keys:
@@ -277,7 +280,7 @@ def create(leader, leaderip, myhost, myhostip, etcdip, pool, name, ipaddr, ipsub
         print('share container did not stay up after 5 tries, see /root/cifsrun.log', resname)
         droporphan(etcdip, resname, ipaddr, ipsubnet)
         return
-    if domainshare and not checkjoin(resname, startkeys, args):
+    if domainshare and not checkjoin(resname, startkeys, args, ipaddr, ipsubnet):
         return
     passwordsunlocked(etcdip, resname, ipaddr, vtype)
             
