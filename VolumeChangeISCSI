@@ -28,7 +28,6 @@ then
  echo name=$name
  # the node name of the volume record, as VolumeCreateISCSI writes it
  myhost=`docker exec etcdclient /TopStor/etcdgetlocal.py clusternode`
- older=`ETCDCTL_API=3 /pace/etcdgetlocal.py volumes $name `
  echo /pace/etcdput.py $leaderip volumes/ISCSI/$myhost/$DG/$name $DG/$name/$ipaddr/$ipsubnet/$portalport/$initiators/$chapuser/$chappas/$active
  /pace/etcdput.py $leaderip volumes/ISCSI/$myhost/$DG/$name $DG/$name/$ipaddr/$ipsubnet/$portalport/$initiators/$chapuser/$chappas/$active
   stamp=`date +%s`

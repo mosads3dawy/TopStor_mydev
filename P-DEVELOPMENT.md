@@ -3764,3 +3764,5 @@ Requested by the front-end developer (UI side built in QSD5.307). Released on to
 **QSD5.410 (QC 649 / 6225):** after a failed domain join the share container was removed but its address stayed on the node. `cifs.py` `checkjoin()` now releases it with `rmvoladdr.sh`, which accepts a list of datasets to ignore (the failed shares). The share records stay.
 
 **QSD5.410 (QC 649 / 6226):** `CIFS1033` wrote `volume :.`, which is not a placeholder, so the share name was shown as the host name that failed to resolve. The template now names the share and the AD server.
+
+**QSD5.411 (QC 650 / 6232):** `VolumeChangeISCSI` ran `/pace/etcdgetlocal.py volumes <name>` on the node host, where the name `etcd` does not resolve: two 5 s timeouts on every iSCSI change, into a variable nothing read. The line is removed.
