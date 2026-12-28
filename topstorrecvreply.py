@@ -62,6 +62,14 @@ param = pika.ConnectionParameters(myip,5672, '/', cred)
 conn = pika.BlockingConnection(param)
 chann= conn.channel()
 chann.queue_declare(queue='recvreply')
+# QSD5.423 (QC 677): ask the leader for the log rows written while this node was away.  Asked from here, when this node's
+# queue exists: a message sent to a queue that is not declared yet is dropped.
+if leader != myhost:
+    try:
+        from sendhost import sendhost
+        sendhost(leaderip, str({'req': 'logwant', 'reply': [myip, myhost]}), 'recvreply', myhost)
+    except Exception as e:
+        print('log rows not asked:', repr(e)[:120])
 #chann.basic_consume(callback, queue='recvreply', no_ack=True)
 chann.basic_consume('recvreply',callback, True)
 chann.start_consuming()

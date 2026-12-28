@@ -145,6 +145,9 @@ def do(leader, leaderip, myhost, myip, etcdip, body):
    f.write('received evacuate from parnter :'+str(rlog)+'\n')
    f.write('type of message :'+str(type(r["reply"]))+'\n')
   result=subprocess.run(r["reply"],stdout=subprocess.PIPE)
+########## if logwant ######################
+ elif r["req"]=='logwant':
+  subprocess.run(['/TopStor/logmerge.py', r["reply"][0], myhost])
 ########## if logmerge ######################
  elif r["req"]=='logmerge':
   # QSD5.423 (QC 677): the leader's log, sent to a node that is ready again; rows missed while it was away are added
