@@ -61,12 +61,19 @@ def config(leader, leaderip, myhost, *bargs):
   queuethis('Hostconfig_alias','running',arglist['user'])
   oldarg = str(get(leaderip, 'alias/'+arglist['name'])[0])
   logmsg.sendlog('HostManual1st5','info',arglist['user'],oldarg, arglist['alias'])
-  allhosts = get(leaderip, 'ActivePartner','--prefix')
-  put(leaderip, 'alias/'+arglist['name'],arglist['alias'])
-  dels(leaderip, 'sync', 'alias_')
-  put(leaderip, 'sync/alias/Add_'+arglist['name']+'_'+arglist['alias'].replace('_',':::').replace('/',':::')+'/request','alias_'+stampi)
-  put(leaderip, 'sync/alias/Add_'+arglist['name']+'_'+arglist['alias'].replace('_',':::').replace('/',':::')+'/request/'+myhost,'alias_'+stampi)
-  logmsg.sendlog('HostManual1su5','info',arglist['user'],oldarg, arglist['alias'])
+  # QSD5.419 (QC 670 step 5): two nodes must not show the same name, so another node's alias or host name is refused
+  others = [str(x[0]).split('/')[-1] for x in get(leaderip, 'ActivePartners','--prefix') if '/' in str(x[0])]
+  others = [h for h in others if h != arglist['name']]
+  taken = [h for h in others] + [str(get(leaderip, 'alias/'+h)[0]) for h in others]
+  if str(arglist['alias']).lower() in [t.lower() for t in taken]:
+    logmsg.sendlog('HostManual1fa5','error',arglist['user'],oldarg, arglist['alias'])
+    arglist['error'] = 'duplicatealias'
+  else:
+    put(leaderip, 'alias/'+arglist['name'],arglist['alias'])
+    dels(leaderip, 'sync', 'alias_')
+    put(leaderip, 'sync/alias/Add_'+arglist['name']+'_'+arglist['alias'].replace('_',':::').replace('/',':::')+'/request','alias_'+stampi)
+    put(leaderip, 'sync/alias/Add_'+arglist['name']+'_'+arglist['alias'].replace('_',':::').replace('/',':::')+'/request/'+myhost,'alias_'+stampi)
+    logmsg.sendlog('HostManual1su5','info',arglist['user'],oldarg, arglist['alias'])
   queuethis('Hostconfig_alias','finish',arglist['user'])
 ######### changing cluster address ###############
  if 'cluster' in arglist:
