@@ -33,6 +33,7 @@ add)
  while [ $try -le 3 ]; do
   nmcli conn mod cmynode -ipv4.addresses ${addr}/$prefix 2>/dev/null
   nmcli conn mod cmynode +ipv4.addresses ${addr}/$prefix
+  nmcli conn mod mynode connection.autoconnect-priority 100 2>/dev/null   # QC 706: see docker_setup.sh
   /TopStor/cmynodeapply.sh >/dev/null 2>&1
   if nmcli -g ipv4.addresses conn show cmynode 2>/dev/null | tr ',' '\n' | tr -d ' ' | grep -qx "${addr}/$prefix" \
      && ip -o -4 addr show 2>/dev/null | awk '{print $4}' | grep -qx "${addr}/$prefix"; then

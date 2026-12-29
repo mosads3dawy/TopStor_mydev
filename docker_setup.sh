@@ -177,6 +177,9 @@ targetcli clearconfig confirm=true
 #nmcli conn delete clusterstub 
 #nmcli conn delete mynode 
 #nmcli conn delete mycluster 
+# QC 706: 'cmynode' keeps the service addresses on disk.  After a power cut NetworkManager brought it up at boot (it was used
+# last) while the surviving node already served those addresses.  'mynode' (this node's own address only) goes first at boot.
+nmcli conn mod mynode connection.autoconnect-priority 100
 nmcli conn up mynode
 nmcli conn delete cmynode
 nmcli conn delete cmycluster
@@ -197,6 +200,7 @@ then
 	fi
 	nmcli conn delete mynode
 	nmcli conn add con-name mynode type bond ifname $mynodedev ip4 $mynode
+	nmcli conn mod mynode connection.autoconnect-priority 100
 	nmcli conn mynode up
 	nmcli conn delete clusterstub
 	nmcli conn add con-name clusterstub type bond ifname $myclusterdev ip4 169.168.12.12 

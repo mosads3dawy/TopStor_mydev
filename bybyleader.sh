@@ -21,6 +21,7 @@ data2dev=$eth2
 setenforce 0
 #targetcli clearconfig confirm=true
 # QSD5.352 r2: cmynode changes one at a time (lock of cmynodeaddr.sh; a failed lock after 120 s goes on as before)
+nmcli conn mod mynode connection.autoconnect-priority 100 2>/dev/null   # QC 706: see docker_setup.sh
 ( flock -w 120 9; nmcli conn mod cmynode +ipv4.addresses $myclusterip; /TopStor/cmynodeapply.sh ) 9>>/TopStordata/cmynode.lock
 myclusterip=$leaderip
 pkill iscsiwatch
