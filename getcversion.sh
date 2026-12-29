@@ -9,6 +9,11 @@ version=`git branch | grep '*' | awk '{print $2}'`
 commit=`git show --abbrev-commit | grep commit | head -1 | awk '{print $2}'`
 echo /TopStor/etcdput.py $leaderip cversion/$myhost $version-$commit
 /TopStor/etcdput.py $leaderip cversion/$myhost $version-$commit
+# QSD5.424 (QC 678): a follower's own etcd gets its new version too
+if [ "$leader" != "$myhost" ]; then
+	myip=`/TopStor/etcdget.py $leaderip ActivePartners/$myhost`
+	echo "$myip" | grep -q '\.' && /TopStor/etcdput.py $myip cversion/$myhost $version-$commit
+fi
 echo h$checksync | grep schecksync
 if [ $? -ne 0 ];
 then
