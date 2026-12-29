@@ -29,7 +29,8 @@ flock -u 9
 counter=20
 while [ $counter -gt 1 ];
 do
-	netstat -ant | grep $ipaddr
+	# only a server still listening on the address is in the way; connections of clients (retries, TIME_WAIT) delayed the start (QC 689)
+	netstat -lnt | grep -w "$ipaddr:2049"
 	if [ $? -eq 0 ];
 	then
 		counter=$((counter-1))
