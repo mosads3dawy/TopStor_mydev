@@ -543,9 +543,14 @@ docker run -itd --rm --privileged \
 	       docker exec etcdclient /TopStor/logmsg.py Partst07 warning system $myhost >/dev/null 2>&1
 	       fi
 #############################3
+	       # QSD5.424 (QC 678): not on a follower -- its $etcd is its own copy, filled with the leader's records just above
+	       # (restetcd); deleting them left a returned node without the pool and volume keys
+	       if [ $isprimary -ne 0 ];
+	       then
 	       /TopStor/etcddel.py $etcd pools --prefix 
-	       /TopStor/etcddel.py $etcd sync/pools --prefix 
 	       /TopStor/etcddel.py $etcd volume --prefix 
+	       fi
+	       /TopStor/etcddel.py $etcd sync/pools --prefix 
 	       /TopStor/etcddel.py $etcd sync/volume --prefix 
 	       /TopStor/etcdput.py $etcd mynodeip $mynodeip 
 	       /TopStor/etcdput.py $etcd mynode $myhost 
