@@ -17,7 +17,10 @@ download_http() {
     DEST=$2
     log "Downloading update from $URL..."
     # QSD5.352 r2: the zfs node image has no wget (curl is used); curl -f so an HTTP error page is not saved as the package
-    wget -O "$DEST/update.tar.gz" "$URL" || curl -fL -o "$DEST/update.tar.gz" "$URL" || error_exit "Failed to download from HTTP."
+    # QC 696: into a temporary file, so a failed fetch leaves no empty package and keeps an earlier good one
+    PART="$DEST/update.tar.gz.part"
+    wget -O "$PART" "$URL" || curl -fL -o "$PART" "$URL" || { rm -f "$PART"; error_exit "Failed to download from HTTP."; }
+    mv -f "$PART" "$DEST/update.tar.gz"
 }
 
 download_nfs() {
@@ -28,7 +31,7 @@ download_nfs() {
 
     log "Mounting NFS share from $SERVER..."
     mkdir -p $MOUNT_POINT
-    mount -t nfs "$SERVER:/$LOCATION" "$MOUNT_POINT" || error_exit "Failed to mount NFS."
+    mount -t nfs "$SERVER:/$LOCATION" "$MOUNT_POINT" || { rmdir "$MOUNT_POINT"; error_exit "Failed to mount NFS."; }
 
     log "Searching for update file with version $VERSION..."
     FILE=$(find "$MOUNT_POINT" -type f -name "*${VERSION}*" | head -n 1)
@@ -62,7 +65,7 @@ download_cifs() {
     fi
     log "Mounting CIFS share //$SERVER/$LOCATION..."
     mkdir -p "$MOUNT_POINT"
-    mount -t cifs "//$SERVER/$LOCATION" "$MOUNT_POINT" -o username="$USERNAME",password="$PASSWORD" || error_exit "Failed to mount CIFS."
+    mount -t cifs "//$SERVER/$LOCATION" "$MOUNT_POINT" -o username="$USERNAME",password="$PASSWORD" || { rmdir "$MOUNT_POINT"; error_exit "Failed to mount CIFS."; }
 
     log "Searching for update file with version $VERSION..."
     FILE=$(find "$MOUNT_POINT" -type f -name "*${VERSION}*" | head -n 1)

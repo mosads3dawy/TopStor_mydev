@@ -3607,6 +3607,24 @@ def getAllConfigFiles(data):
             zipF.write(file[0], file[1] ,compress_type = zipfile.ZIP_DEFLATED)
     return send_file(zipfilePath, as_attachment=True)
 
+def software_source_problem(source_type, source):
+    # QC 696: the download runs later on the leader and its failure reaches no page, so a source that cannot be reached
+    # is refused here.  Returns the reason, or '' when the source answers.
+    import urllib.request, ssl, socket
+    try:
+        if source_type == 'http':
+            if not str(source).lower().startswith(('http://', 'https://')):
+                return 'the URL must start with http:// or https://'
+            with urllib.request.urlopen(str(source), timeout=10):
+                pass
+        elif source_type in ('nfs', 'cifs'):
+            socket.create_connection((str(source), 2049 if source_type == 'nfs' else 445), timeout=10).close()
+    except urllib.error.HTTPError as e:
+        return 'the server answered HTTP '+str(e.code)
+    except (OSError, ValueError) as e:
+        return 'cannot reach the source ('+str(getattr(e, 'reason', e))[:120]+')'
+    return ''
+
 @app.route('/api/v1/software/update', methods=['GET','POST'])
 @login_required
 @audit_command
@@ -3635,6 +3653,10 @@ def updateSoftware(data):
             return {'response': data.get('response'), 'error': 'invalidsource', 'message': source_type+' needs location and version'}
         if source_type == 'cifs' and (not data.get('username') or not data.get('password')):
             return {'response': data.get('response'), 'error': 'invalidsource', 'message': 'cifs needs username and password'}
+
+    problem = software_source_problem(source_type, source)
+    if problem:
+        return {'response': data.get('response'), 'error': 'invalidsource', 'message': problem}
 
     command = ['./downloadSoftwareUpdate.sh', f'--source-type {source_type}', f'--source {source}']
 
