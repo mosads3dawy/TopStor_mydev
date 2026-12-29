@@ -77,6 +77,7 @@ flag=0
 docker run -d $mounts --rm --privileged \
   		-e "HOSTIP=$ipaddr"  \
 		-e SHARED_DIRECTORY=$share \
+		-e SYNC=true \
   		-p $ipaddr:2049:2049/tcp \
   		-p $ipaddr:20048:20048/tcp \
   		-v /TopStor/nfsd.sh:/usr/bin/nfsd.sh:ro \
