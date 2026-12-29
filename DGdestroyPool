@@ -88,6 +88,7 @@ echo iam in >> /root/tmp2
  docker exec etcdclient /TopStor/logqueue.py `basename "$0"` running $userreq 
  docker exec etcdclient /TopStor/logmsg.py DGst5 info $userreq $pool
   stamp=`date +%s`
+  /TopStor/sizevoldel.sh $leaderip $pool   # QC 699: the size records of its volumes
   ETCDCTL_API=3 /pace/etcddel.py $leaderip ActPool/$pool 
   ETCDCTL_API=3 /pace/etcddel.py $leaderip sync/ActPool/ ${pool} 
   # QSD5.345: the etcdonly delete template is Del_<prefix>_<text> (checksyncs.py: dels(<own etcd>, prefix, text)).  It was

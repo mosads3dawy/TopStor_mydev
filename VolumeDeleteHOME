@@ -47,6 +47,7 @@ then
  # QSD5.352 r9 (validator r8 R1): no SnapShotPeriodDelete call here any more: snapperioddel.sh + crondelete (in the remove
  # script above) delete this volume's records, call keys and lines, anchored on /<pool>/<volume>/; its substring match took
  # the records and lines of every volume whose full name contains this one (vol_123, xvol_12 when vol_12 goes).
+ /TopStor/sizevoldel.sh $leaderip $pDG $volname   # QC 699
  echo /sbin/zfs destroy -rf $pDG/$volname
  # QSD5.352 r9 (prover D6): a share container of this node that still mounts the dataset (the other home of a shared
  # address started again in between, an old-address container) made the destroy fail at once (NFS1001): such a container

@@ -39,6 +39,7 @@ then
  echo $disk
  echo targetcli backstores/block delete ${disk}-${myhost}-$volname
  targetcli backstores/block delete ${disk}-${myhost}-$volname
+ /TopStor/sizevoldel.sh $leaderip $DG $volname   # QC 699
  /sbin/zfs destroy -rf $DG/$volname 
  if [ $? -ne 0  ]; then
    docker exec etcdclient /TopStor/logmsg.py ISCSI1001 error $userreq $volname
