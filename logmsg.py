@@ -14,6 +14,18 @@ def initlog(ldr,host):
     leaderip = ldr
     myhost = host
 
+# QC 707: the node events name the node by its alias (what the Nodes page shows), not by its host name
+NODEEVENTS = ('Partst02', 'Partst05', 'Partsu01')
+
+def nodealias(host):
+ try:
+  alias = str(get(leaderip, 'alias/'+host)[0]).replace('@', '').strip()
+ except Exception:
+  return host
+ if alias in ('', '_1', '-1', 'None') or ' ' in alias or 'not reachable' in alias:
+  return host
+ return alias
+
 def sendlog(*args):
  global leaderip, myhost
  z=[]
@@ -23,6 +35,8 @@ def sendlog(*args):
  z=['/TopStor/logmsg2.sh', dt, tm, myhost ]
  for arg in args:
   z.append(arg)
+ if len(args) > 3 and args[0] in NODEEVENTS:
+  z[7] = nodealias(str(args[3]))
  knowninfo=get(leaderip, 'known','--prefix')
  # QSD5.423 (QC 677 step 6382): every node keeps its own log file and the standby got no rows ('known/' is empty on a
  # formed cluster), so the history was gone after a leader change.  Send each row to the ready followers too.
