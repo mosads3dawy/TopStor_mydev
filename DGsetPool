@@ -1084,7 +1084,7 @@ else
      docker exec etcdclient /TopStor/logmsg.py DGsu25 info $userreq ${pool} .
   else
      cat /root/dgcreateerror
-     docker exec etcdclient /TopStor/logmsg.py DGfa25 error $userreq ${pool} .
+     docker exec etcdclient /TopStor/logmsg.py DGfa29 error $userreq ${pool} .
   fi
  fi
 fi

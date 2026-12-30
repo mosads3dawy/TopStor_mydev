@@ -15,6 +15,9 @@ def dosync(sync,  *args):
   put(leaderip, args[0]+'/'+leader,args[1])
   return
 
+def syncuseroffline(stampit):
+    dosync('useroffline_', 'sync/useroffline/add/request','useroffline_'+stampit)
+
 def control(*argv):
     global leaderip, leader
     myhost = argv[0]
@@ -40,8 +43,14 @@ def control(*argv):
     # had replaced it) exits 1 and prints nothing, and was logged as a success
     if result.returncode == 0:
         if (action == 'offline'):
+            # QC 712: a disk the user offlined is not a spare.  selectspare put it back into its pool ~25 s after it had
+            # replaced it (to even out the hosts), which undid the user's action.  Kept until the user onlines it.
+            put(leaderip,'useroffline/'+disk, pool)
+            syncuseroffline(stampit)
             sendlog('Dist8', 'info', user, disk)
         else:
+            dels(leaderip,'useroffline/'+disk)
+            syncuseroffline(stampit)
             dels(leaderip,'offlinethis/'+pool,disk)
             sendlog('Dist10', 'info', user, disk)
         dosync('offlinethis_', 'sync/offlinethis/add/request','offlinethis_'+stampit)
@@ -51,6 +60,9 @@ def control(*argv):
             sendlog('Dist9', 'error', user, disk)
             dosync('offlinethis_', 'sync/offlinethis/add/request','offlinethis_'+stampit)
         else:
+            # the user asked for the disk again, also when it has left the pool meanwhile: it may be used as a spare
+            dels(leaderip,'useroffline/'+disk)
+            syncuseroffline(stampit)
             sendlog('Dist11', 'error', user, disk)
             # a disk that left the pool cannot be onlined any more; a kept offlinethis would silently block later offlines
             status = subprocess.run(['zpool', 'status', pool], capture_output=True)

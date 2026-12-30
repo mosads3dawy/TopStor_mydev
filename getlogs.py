@@ -31,7 +31,8 @@ def onedaylog():
  return onedaylogdic
 
 def notifthis(notifbody,loc=3):
- msg = logdict[notifbody[loc]]
+ # QC 712: a code with no text in msgsglobal.txt is shown as it is (it made the whole log API fail for every user)
+ msg = logdict.get(notifbody[loc]) or ['0:', '', 'from', '::', notifbody[loc]] + [':'] * max(0, len(notifbody) - 6)
  msgbody = '.'
  notifc = 6
  for word in msg[4:]:

@@ -452,6 +452,9 @@ DGfa23:2: : from :: Failed adding RAID10 array to pool : using disks :
 DGst24:1: : from :: Creating RAID10 pool : using mirror pairs of disks : ......
 DGsu24:2: : from :: Success creating RAID10 pool : using mirror pairs of disks :
 DGfa24:2: : from :: Failed creating RAID10 pool : using mirror pairs of disks :
+DGst25:1: : from :: Adding read cache to pool : ......
+DGsu25:2: : from :: Success adding read cache to pool :
+DGfa29:2: : from :: Failed adding read cache to pool :
 DGfa25:2: : from :: Pool not deleted, it still has volumes (delete them first) :
 Priv1004:2: : from :: Not done, the user has no privilege for this action, user :
 Volpool1:2: : from :: Volume not created, the pool does not exist or was not chosen : volume :
