@@ -85,6 +85,13 @@ then
   ipdom=`echo $addr | sed 's/\.//g'`
   tiqn=iqn.2016-03.com.$ipdom:data
   cfsacls=/sys/kernel/config/target/iscsi/$tiqn/tpgt_1/acls
+  # QSD5.434 (test 3056): a repair pass that still held the old record can export this LUN on the old address again
+  # while it is being changed; the old target was then kept with its address.  This volume's LUN leaves the old target.
+  if [ "$addr" != "$ipaddr" ]; then
+   for lun in /sys/kernel/config/target/iscsi/$tiqn/tpgt_1/lun/lun_*; do
+    ls -l $lun/ 2>/dev/null | grep -q -- "-$name\$" && targetcli /iscsi/$tiqn/tpg1/luns delete lun=${lun##*_}
+   done
+  fi
   if [ -d $cfsacls ]; then
    for acl in `ls $cfsacls`
    do
