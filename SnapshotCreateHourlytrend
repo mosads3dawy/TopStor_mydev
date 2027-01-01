@@ -34,7 +34,9 @@ then
  /pace/etcdput.py $etcd sizevol/$DG/$FileS $stamp-0 
  if [ -z $local ];
  then
-  /pace/etcdput.py $leaderip sync/Snapperiod/______/request/$myhost Snapperiod_$stamp
-  /pace/etcdput.py $leaderip sync/Snapperiod/______/request Snapperiod_$stamp
+  # QSD5.435 (QX-578): a key and value of its own per request. One shared key let the prune of an older request delete a newer one
+  req=`date +%s%N`;
+  /pace/etcdput.py $leaderip sync/Snapperiod/req_$req/request/$myhost Snapperiod_$req
+  /pace/etcdput.py $leaderip sync/Snapperiod/req_$req/request Snapperiod_$req
  fi
 fi

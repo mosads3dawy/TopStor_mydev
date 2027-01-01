@@ -47,8 +47,10 @@ else
   /pace/etcdput.py $leaderip Snapperiod/Weekly/$DG/$FileS/$stamp/$receiver  $min%$hr%*%*%$every%/TopStor/Snapshotnowhost%$DG/$FileS%Weekly.$keep.$hr.$min.$every%$stamp/$receiver
   # QSD5.384 (QX-576): a follower files no done-marker, so the leader installs the cron line (only its putcron fires)
   # and the follower copies the record to its own etcd
-  echo $leader | grep -q $myhost && /pace/etcdput.py $leaderip sync/Snapperiod/______/request/$leader Snapperiod_$stamp
-  /pace/etcdput.py $leaderip sync/Snapperiod/_____/request Snapperiod_$stamp
+  # QSD5.435 (QX-578): a key and value of its own per request. One shared key let the prune of an older request delete a newer one
+  req=`date +%s%N`;
+  echo $leader | grep -q $myhost && /pace/etcdput.py $leaderip sync/Snapperiod/req_$req/request/$leader Snapperiod_$req
+  /pace/etcdput.py $leaderip sync/Snapperiod/req_$req/request Snapperiod_$req
 fi;
 fi
  docker exec etcdclient /TopStor/logqueue.py `basename "$0"` stop $userreq 
